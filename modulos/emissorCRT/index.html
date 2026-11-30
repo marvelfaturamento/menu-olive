@@ -311,42 +311,63 @@ function applyExplicitDelivery(data,pages){
  return data;
 }
 function extractMinerva(pages){
- const p=pages[0], norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
- const reg=(page,x0,y0,x1,y1)=>page.filter(t=>t.x>=x0&&t.x<x1&&t.y>=y0&&t.y<y1).sort((a,b)=>Math.abs(a.y-b.y)>2?a.y-b.y:a.x-b.x).map(t=>t.s.trim()).filter(Boolean).join(' ').trim();
- const cnpj=reg(p,440,174,595,200).match(/\b67\.620\.377\/\d{4}-\d{2}\b/)?.[0];
- if(!cnpj)return null;
+ const p=pages[0],norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
+ const rows=items=>{const a=[];for(const t of [...items].filter(t=>t.s.trim()).sort((a,b)=>a.y-b.y||a.x-b.x)){let r=a.find(r=>Math.abs(r.y-t.y)<3);if(!r){r={y:t.y,ts:[]};a.push(r)}r.ts.push(t)}return a.map(r=>({...r,ts:r.ts.sort((a,b)=>a.x-b.x),s:r.ts.sort((a,b)=>a.x-b.x).map(t=>t.s.trim()).join(' ').replace(/\s+/g,' ').trim()}))};
+ const area=(page,x0,y0,x1,y1)=>rows(page.filter(t=>t.x>=x0&&t.x<x1&&t.y>=y0&&t.y<y1));
+ const reg=(page,x0,y0,x1,y1)=>area(page,x0,y0,x1,y1).map(r=>r.s).join(' ');
+ const label=(page,re,y0=0,y1=842,x0=0,x1=595)=>{for(const r of area(page,x0,y0,x1,y1)){for(let i=0;i<r.ts.length;i++)for(let j=i;j<Math.min(i+8,r.ts.length);j++){if(re.test(norm(r.ts.slice(i,j+1).map(t=>t.s).join(' '))))return {x:r.ts[i].x,y:r.y}}}return null};
+ const money=x=>{const m=String(x||'').match(/\d[\d. ]*,\d+/);return m?Number(m[0].replace(/[. ]/g,'').replace(',','.')):''};
+ const valueBelow=(h,right=595,depth=21)=>{if(!h)return '';return area(p,h.x-3,h.y+3,right,h.y+depth).map(r=>r.s).find(v=>/^\d[\d. ]*,\d+$/.test(v))||''};
+ const top=reg(p,0,45,595,195),key=area(p,335,70,595,155).map(r=>r.s.replace(/\s/g,'')).flatMap(v=>v.match(/\d{44}/g)||[]).find(k=>k.slice(6,14)==='67620377');
+ const raw=top.match(/\b67\.?620\.?377\/\d{4}-\d{2}\b/)?.[0];
+ const names=area(p,0,65,244,145),nameRow=names.find(r=>/^MINERVA\s+S\.?\s*A\.?$/.test(norm(r.s)));
+ if(!nameRow||(!key&&!raw))return null;
+ const digits=key?key.slice(6,20):raw.replace(/\D/g,''),cnpj=digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5');
+ const cityRow=names.find(r=>r.y>nameRow.y&&/[-/]\s*[A-Z]{2}\s*(?:FONE|$)/i.test(r.s));
+ const senderCity=cityRow?.s.replace(/\s*FONE\s*\/\s*FAX.*$/i,'').trim()||'';
+ const addrRows=names.filter(r=>r.y>nameRow.y+2&&r.y<(cityRow?.y||145)-2).map(r=>r.s);
  const all=norm(pages.map(page=>reg(page,0,0,595,842)).join(' '));
- const info=norm(pages.map(page=>{const h=page.find(t=>/^(?:INFORMACOES COMPLEMENTARES|DADOS ADICIONAIS)$/.test(norm(t.s)));return h?reg(page,0,h.y+2,392,842):''}).join(' '));
- const extra=info||all;
- const money=s=>{let v=String(s||'').match(/\d[\d. ]*,\d+/)?.[0];return v?Number(v.replace(/[. ]/g,'').replace(',','.')):''};
- const capture=(re)=>extra.match(re)?.[1]||all.match(re)?.[1]||'';
+ const info=norm(pages.map(page=>{const h=label(page,/^INFORMACOES COMPLEMENTARES$/);if(!h)return '';const edge=label(page,/^RESERVADO AO FISCO$/,h.y-5,h.y+5)?.x||392;return reg(page,0,h.y+3,edge-1,842)}).join(' '));
+ const extra=info||all, capture=re=>extra.match(re)?.[1]||all.match(re)?.[1]||'';
  const valUsd=money(capture(/VALOR\s+TOTAL\s+DA\s+MERCADORIA\s+EM\s+DOLAR\s*:\s*(?:USD|US\s*\$)\s*\$?\s*([\d. ]+,\d{2})/));
  const freightUsd=money(capture(/(?:^|\/\/|\s)FRETE\s*:\s*(?:USD|US\s*\$)\s*\$?\s*([\d. ]+,\d{2})/));
- const orig=extra.match(/EMBARQUE\s*:\s*MINERVA\s+S\.?\s*A\.?\s+([A-Z ]+?)\s*\/\s*([A-Z]{2})\b/)||all.match(/EMBARQUE\s*:\s*MINERVA\s+S\.?\s*A\.?\s+([A-Z ]+?)\s*\/\s*([A-Z]{2})\b/);
- const senderCity=reg(p,0,123,244,140).replace(/\s*FONE\s*\/\s*FAX.*$/i,'').trim();
- const cityMatch=senderCity.match(/^([\p{L} ]+?)\s*-\s*([A-Z]{2})\b/u);
- const origin=orig?orig[1].trim()+', '+orig[2]+', Brasil':cityMatch?cityMatch[1]+', '+cityMatch[2]+', Brasil':'';
+ const orig=extra.match(/EMBARQUE\s*:\s*MINERVA\s+S\.?\s*A\.?\s+([A-Z ]+?)\s*\/\s*([A-Z]{2})\b/);
+ const cm=senderCity.match(/^([\p{L} .'-]+?)\s*-\s*([A-Z]{2})\b/u);
+ const origin=orig?orig[1].trim()+', '+orig[2]+', Brasil':cm?cm[1]+', '+cm[2]+', Brasil':'';
  const countries={CHILE:'Chile',ARGENTINA:'Argentina',PARAGUAY:'Paraguai',PARAGUAI:'Paraguai',URUGUAY:'Uruguai',URUGUAI:'Uruguai',PERU:'Peru',BOLIVIA:'Bolívia'};
- const destMatch=extra.match(/DESTINO\s*:\s*([A-Z][A-Z ]*?)\s*\/?\s+(CHILE|ARGENTINA|PARAGUAY|PARAGUAI|URUGUAY|URUGUAI|PERU|BOLIVIA)\b/)||all.match(/DESTINO\s*:\s*([A-Z][A-Z ]*?)\s*\/?\s+(CHILE|ARGENTINA|PARAGUAY|PARAGUAI|URUGUAY|URUGUAI|PERU|BOLIVIA)\b/);
- const country=destMatch?countries[destMatch[2]]:'';
- const dest=destMatch?destMatch[1].trim()+', '+country:'';
- const senderName=reg(p,0,91,244,108);
- const senderAddress=reg(p,0,108,244,124);
- const recv=reg(p,0,211,360,225),street=reg(p,0,231,279,245);
- const rut=capture(/\bRUT\s+([\d. -]+\s*[0-9K])(?=\s*[,\/])/);
+ const dm=extra.match(/\bDESTINO\s*:\s*([A-Z][A-Z .'-]*?)\s*[,/-]?\s+(CHILE|ARGENTINA|PARAGUAY|PARAGUAI|URUGUAY|URUGUAI|PERU|BOLIVIA)\b/);
+ const country=dm?countries[dm[2]]:'',dest=dm?dm[1].trim()+', '+country:'';
+ const ds=label(p,/^DESTINATARIO\s*\/\s*REMETENTE$/,145,260),tax=label(p,/^CALCULO DO IMPOSTO$/,220,320);
+ const lo=ds?.y||190,hi=tax?.y||270;
+ const rn=label(p,/^NOME\s*\/\s*RAZAO SOCIAL$/,lo,hi,0,350),ra=label(p,/^ENDERECO$/,lo,hi,0,270),rm=label(p,/^MUNICIPIO$/,lo,hi,0,270),rb=label(p,/^BAIRRO\s*\/\s*DISTRITO$/,lo,hi),rd=label(p,/^DATA DA EMISSAO$/,lo,hi,450);
+ const recv=rn?reg(p,rn.x-3,rn.y+3,350,(ra?.y||rn.y+21)-1):'';
+ const street=ra?reg(p,ra.x-3,ra.y+3,rb?.x||279,(rm?.y||ra.y+21)-1):'';
+ const rut=capture(/\bRUT\s*:?\s*([\d. -]+\s*[0-9K])(?=\s*[,\/])/);
+ const receiver=[recv,street,dest,rut?'RUT: '+rut:''].filter(Boolean).join('\n');
+ const consBlock=extra.match(/\bCONSIGNATARIO\s*:\s*(.+?)(?=\s*\/\/|$)/)?.[1]?.trim()||'';
+ let consignee='';
+ if(consBlock&&recv&&norm(consBlock).startsWith(norm(recv)+' ')){consignee=receiver}
+ else if(consBlock){consignee=consBlock}
+ const th=label(p,/^TRANSPORTADOR\s*\/\s*VOLUMES TRANSPORTADOS$/,275,370),ph=label(p,/^DADOS DO[S]? PRODUTOS\s*\/\s*SERVICOS$/,350,460);
+ const tl=th?.y||310,te=ph?.y||400;
+ const qh=label(p,/^QUANTIDADE$/,tl,te),sh=label(p,/^ESPECIE$/,tl,te),mh=label(p,/^MARCA$/,tl,te),gh=label(p,/^PESO BRUTO$/,tl,te),nh=label(p,/^PESO LIQUIDO$/,tl,te);
+ const v=qh?area(p,qh.x-3,qh.y+3,sh?.x||65,qh.y+22).map(r=>r.s).find(t=>/^\d[\d.]*$/.test(t)):'';
+ const speciesText=sh?reg(p,sh.x-3,sh.y+3,mh?.x||165,sh.y+20):'';
+ const gross=money(valueBelow(gh,nh?.x||480)),net=money(valueBelow(nh));
+ const fh=label(p,/^VALOR DO FRETE$/,hi,tl),ih=label(p,/^VALOR DO SEGURO$/,hi,tl),vh=label(p,/^(?:VALOR TOTAL DOS PRODUTOS|V\.\s*TOTAL PRODUTOS)$/,hi,tl);
+ const vf=money(valueBelow(fh,ih?.x||92)),valueBrl=money(valueBelow(vh));
+ const payerH=label(p,/^FRETE(?: POR CONTA)?$/,tl,te),payer=payerH?reg(p,payerH.x-5,payerH.y+3,payerH.x+85,payerH.y+16).match(/^\(?([01])\)?\s*[-–]?\s*(?:EMIT|REMET|POR CONTA DO EMIT|DESTINAT)/i)?.[1]:'';
  const products=[],ncms=[];
  for(const page of pages){
-  const h=page.find(t=>/^DESCRICAO\s+DO[S]?\s+PRODUTO/.test(norm(t.s))), nh=page.find(t=>/^NCM\s*\/\s*SH$/.test(norm(t.s)));
-  if(!h||!nh)continue;
-  const end=page.find(t=>t.y>h.y&&/^DADOS ADICIONAIS$/.test(norm(t.s)))?.y||842;
-  const codes=page.filter(t=>t.x>=nh.x-15&&t.x<nh.x+25&&t.y>nh.y+4&&t.y<end&&/^\d{8}$/.test(t.s.trim())).sort((a,b)=>a.y-b.y);
-  for(let i=0;i<codes.length;i++){let c=codes[i], next=codes[i+1];ncms.push(c.s.trim());let desc=reg(page,h.x-28,c.y-3,nh.x-9,next?next.y-3:end).replace(/\s*QTDE\s+APRESENTA[CÇ][AÃ]O\s*=.*$/i,'').trim();if(desc)products.push(desc)}
+  const h=label(page,/^DESCRICAO DO[S]? PRODUTO[S]?\s*\/\s*SERVICO[S]?$/), n=label(page,/^NCM\s*\/\s*SH$/),c=label(page,/^CODIGO PRODUTO$/);
+  if(!h||!n)continue;
+  const end=label(page,/^DADOS ADICIONAIS$/,n.y+5)?.y||842, codes=page.filter(t=>t.x>=n.x-13&&t.x<n.x+25&&t.y>n.y+4&&t.y<end&&/^\d{8}$/.test(t.s.trim())).sort((a,b)=>a.y-b.y);
+  for(let i=0;i<codes.length;i++){const t=codes[i];ncms.push(t.s.trim());const d=reg(page,(c?.x||0)+43,t.y-3,n.x-9,codes[i+1]?codes[i+1].y-3:end).split(/\bQTDE\s+APRESENTA[CÇ][AÃ]O\s*=|\bTRIB\s+APROX/i)[0].trim();if(d)products.push(d)}
  }
- const date=reg(p,495,211,595,225).match(/(\d{2})[\/.-](\d{2})[\/.-](\d{4})/);
- const key=all.match(/\b(?:\d{4}\s+){10}\d{4}\b/)?.[0]?.replace(/\D/g,'');
- const nf=key?.slice(25,34)||reg(p,490,15,595,43).match(/N[º°O.]?[.]?\s*([\d.]{5,})/i)?.[1]||'';
- const vf=money(reg(p,0,302,70,319)),valueBrl=money(reg(p,525,283,595,296));
- return {layout:'Minerva S.A. — DANFE retrato',sender:[senderName,senderAddress,senderCity,'CNPJ: '+cnpj].filter(Boolean).join('\n'),receiver:[recv,street,dest,rut?'RUT: '+rut:''].filter(Boolean).join('\n'),origin,dest,country,goods:[...new Set(products)].join('\n'),ncm:[...new Set(ncms)].join(' / '),vol:Number(reg(p,0,373,65,388).match(/\d[\d.]*/)?.[0]?.replace(/\./g,''))||'',species:species(reg(p,65,373,165,388)),gross:money(reg(p,360,373,480,388)),net:money(reg(p,480,373,595,388)),value:valUsd!==''?valUsd:valueBrl,goodsCurrency:valUsd!==''?'USD':'BRL',freight:vf!==''&&vf>0?vf:freightUsd,freightCurrency:vf!==''&&vf>0?'BRL':freightUsd!==''?'USD':'BRL',declaredFreightUsd:freightUsd,cube:0,docs:nf?'NF-e Nº '+nf:'',date:date?date[3]+'-'+date[2]+'-'+date[1]:''};
+ const date=rd?reg(p,rd.x-3,rd.y+3,595,rd.y+20).match(/(\d{2})\/(\d{2})\/(\d{4})/):null;
+ const nf=key?.slice(25,34)||top.match(/N[º°O.]?\s*:?\s*([\d.]{5,})/i)?.[1]||'';
+ const preferredBorder=country==='Paraguai'&&/PONTO DE ENTRADA\s*:\s*PUENTE DE LA AMISTAD/.test(extra)?'4':undefined;
+ return {layout:'Minerva S.A. — DANFE adaptativo V25',sender:[nameRow.s,...addrRows,senderCity,'CNPJ: '+cnpj].filter(Boolean).join('\n'),receiver,consignee,origin,dest,country,preferredBorder,explicitDelivery:!!dest,goods:[...new Set(products)].join('\n'),ncm:[...new Set(ncms)].join(' / '),vol:v?Number(v.replace(/\./g,'')):'',species:species(speciesText),gross,net,value:valUsd!==''?valUsd:valueBrl,goodsCurrency:valUsd!==''?'USD':'BRL',freight:vf>0?vf:vf===0?'':freightUsd,freightKnown:vf!=='',freightCurrency:vf!==''?'BRL':freightUsd!==''?'USD':'BRL',declaredFreightUsd:freightUsd,incoterm:payer==='0'?'CIP':payer==='1'?'FCA':undefined,cube:0,docs:nf?'NF-e Nº '+nf:'',date:date?date[3]+'-'+date[2]+'-'+date[1]:undefined,originNote:vf===0?'Frete fiscal zerado; confira o valor contratado.':''};
 }
 function extractPortrait(pages){
  const p=pages[0], norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
@@ -453,7 +474,7 @@ function extractSpecial(pages){
 }
 function recoverOrigin(data,pages){if(data.origin||String(data.layout).includes('BRF'))return;let text=(data.sender||'')+' '+pages[0].map(t=>t.s).join(' ');let m=text.match(/(?:RIBE[, ]+)?([\p{L}][\p{L} ]{2,35}?)\s*[-/]\s*(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b/iu);if(m){let city=m[1].trim();if(/NOVA MUTUM/i.test(city))city='Nova Mutum';data.origin=city+', '+m[2].toUpperCase()+', Brasil'}if(/NOVA MUTUM\s*[-/]\s*MT/i.test(text))data.origin='Nova Mutum, MT, Brasil';} 
 function invoiceFreight(pages){const p=pages[0],norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();let h=p.find(t=>/^VALOR\s+(?:DO\s+)?FRETE$/.test(norm(t.s)));if(!h)return '';let right=p.filter(t=>Math.abs(t.y-h.y)<5&&t.x>h.x+4&&/VALOR|DESCONTO|OUTRAS/.test(norm(t.s))).sort((a,b)=>a.x-b.x)[0];let left=h.x-4,edge=right?.x??h.x+110;let candidates=p.filter(t=>t.x>=left&&t.x<edge&&t.y>h.y+1&&t.y<h.y+23&&/^\s*\d[\d.]*,\d{2}\s*$/.test(t.s)).sort((a,b)=>a.y-b.y||b.x-a.x);let v=candidates[0]?.s;if(!v)return '';let n=Number(v.replace(/\./g,'').replace(',','.'));return n>0?n:'';}
-async function parsePDF(file){let pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';let doc=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise,pages=[];for(let i=1;i<=doc.numPages;i++){let p=await doc.getPage(i),t=await p.getTextContent(),v=p.getViewport({scale:1});const legacy=t.items.filter(x=>x.str.trim()&&Math.abs(x.transform[1])<Math.abs(x.transform[0])*.2).map(x=>({s:x.str,x:x.transform[4]*595/v.width,y:(v.height-x.transform[5]-x.height)*842/v.height}));const aurora=t.items.some(x=>/COOPERATIVA CENTRAL AURORA ALIMENTOS/i.test(x.str));if(aurora&&p.rotate){const adjusted=t.items.filter(x=>x.str.trim()).map(x=>({s:x.str,m:pdfjs.Util.transform(v.transform,x.transform)})).filter(x=>Math.abs(x.m[1])<Math.abs(x.m[0])*.2).map(x=>({s:x.s,x:x.m[4]*595/v.width,y:(x.m[5]-Math.hypot(x.m[2],x.m[3]))*842/v.height}));pages.push(adjusted)}else pages.push(legacy);}let text=pages.flat().map(t=>t.s).join(' ');if(text.trim().length<20)throw Error('PDF sem texto pesquisável; utilize XML.');$('pdftext').value=text;let data=extractLar(pages)||extractGelnex(pages)||extractAurora(pages)||extractNaturafrig(pages)||extractSeara(pages)||applyExplicitDelivery(extractEcofrigo(pages)||extractMinerva(pages)||extractPortrait(pages)||extractSpecial(pages)||extractDanfe(pages),pages);let term=payerIncoterm(pages);if(term&&!data.incoterm&&!data.skipPayerFallback)data.incoterm=term;recoverOrigin(data,pages);let vf=invoiceFreight(pages);if(!data.freightKnown&&vf!==''&&vf>0&&!(data.freight>0))data.freight=vf;for(let [k,v] of Object.entries(data))if(fields[k]&&v!==undefined)set(k,v);filterBorders();if(data.preferredBorder!==undefined&&[...$('border').options].some(o=>o.value===data.preferredBorder)){set('border',data.preferredBorder);syncBorder()}prefixCRT();let missing=['sender','receiver','origin','dest','goods','ncm','vol','gross','net','value'].filter(k=>!data[k]);$('importStatus').textContent='Layout: '+(data.layout||'Genérico')+' · DANFE: '+doc.numPages+' página(s) analisada(s). '+(missing.length?'Confira campos não identificados: '+missing.map(k=>fields[k][0]).join(', '):'Dados essenciais identificados. Confira destino efetivo.')+(data.freight>0?' Frete da NF importado em '+(data.freightCurrency==='USD'?'dólares.':'reais.'):'')+(data.declaredFreightUsd>0?' Frete declarado nas informações complementares: US$ '+fmt(data.declaredFreightUsd)+'.':'')+(data.explicitDelivery?' Consignatário e destino efetivo identificados nos dados adicionais.':'')+(data.originNote?' '+data.originNote:'');}
+async function parsePDF(file){let pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';let doc=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise,pages=[];for(let i=1;i<=doc.numPages;i++){let p=await doc.getPage(i),t=await p.getTextContent(),v=p.getViewport({scale:1});const legacy=t.items.filter(x=>x.str.trim()&&Math.abs(x.transform[1])<Math.abs(x.transform[0])*.2).map(x=>({s:x.str,x:x.transform[4]*595/v.width,y:(v.height-x.transform[5]-x.height)*842/v.height}));const aurora=t.items.some(x=>/COOPERATIVA CENTRAL AURORA ALIMENTOS/i.test(x.str));if(aurora&&p.rotate){const adjusted=t.items.filter(x=>x.str.trim()).map(x=>({s:x.str,m:pdfjs.Util.transform(v.transform,x.transform)})).filter(x=>Math.abs(x.m[1])<Math.abs(x.m[0])*.2).map(x=>({s:x.s,x:x.m[4]*595/v.width,y:(x.m[5]-Math.hypot(x.m[2],x.m[3]))*842/v.height}));pages.push(adjusted)}else pages.push(legacy);}let text=pages.flat().map(t=>t.s).join(' ');if(text.trim().length<20)throw Error('PDF sem texto pesquisável; utilize XML.');$('pdftext').value=text;let data=extractLar(pages)||extractGelnex(pages)||extractAurora(pages)||extractNaturafrig(pages)||extractSeara(pages)||extractMinerva(pages)||applyExplicitDelivery(extractEcofrigo(pages)||extractPortrait(pages)||extractSpecial(pages)||extractDanfe(pages),pages);let term=payerIncoterm(pages);if(term&&!data.incoterm&&!data.skipPayerFallback)data.incoterm=term;recoverOrigin(data,pages);let vf=invoiceFreight(pages);if(!data.freightKnown&&vf!==''&&vf>0&&!(data.freight>0))data.freight=vf;for(let [k,v] of Object.entries(data))if(fields[k]&&v!==undefined)set(k,v);filterBorders();if(data.preferredBorder!==undefined&&[...$('border').options].some(o=>o.value===data.preferredBorder)){set('border',data.preferredBorder);syncBorder()}prefixCRT();let missing=['sender','receiver','origin','dest','goods','ncm','vol','gross','net','value'].filter(k=>!data[k]);$('importStatus').textContent='Layout: '+(data.layout||'Genérico')+' · DANFE: '+doc.numPages+' página(s) analisada(s). '+(missing.length?'Confira campos não identificados: '+missing.map(k=>fields[k][0]).join(', '):'Dados essenciais identificados. Confira destino efetivo.')+(data.freight>0?' Frete da NF importado em '+(data.freightCurrency==='USD'?'dólares.':'reais.'):'')+(data.declaredFreightUsd>0?' Frete declarado nas informações complementares: US$ '+fmt(data.declaredFreightUsd)+'.':'')+(data.explicitDelivery?' Consignatário e destino efetivo identificados nos dados adicionais.':'')+(data.originNote?' '+data.originNote:'');}
 let det=document.createElement('details');det.hidden=true;det.className='card';det.innerHTML='<summary>Texto extraído do PDF (conferência)</summary><textarea id="pdftext" rows="10" readonly></textarea>';document.querySelector('.editor').append(det);
 async function load(file){if(!file)return;reset();$('pdftext').value='';$('importStatus').textContent='Lendo '+file.name+'…';try{if(/\.xml$/i.test(file.name))parseXML(await file.text());else if(/\.pdf$/i.test(file.name))await parsePDF(file);else throw Error('Selecione XML ou PDF.');render();fx();route()}catch(e){$('importStatus').textContent='Falha: '+e.message;render()}}
 $('file').onchange=e=>load(e.target.files[0]);let drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');load(e.dataTransfer.files[0])};
