@@ -82,7 +82,7 @@ function extractAurora(pages){
  const buyer=nameH?region(p,nameH.x-2,nameH.y+3,modern?400:375,(addrH?.y||nameH.y+23)-1):'';
  const buyerAddr=addrH?region(p,addrH.x-2,addrH.y+3,modern?400:303,(cityH?.y||addrH.y+23)-1):'';
  const neighborhood=addrH?region(p,modern?400:303,addrH.y+3,modern?520:415,(cityH?.y||addrH.y+23)-1):'';
- const dateH=find(/^DATA DA EMISSAO$/,dh.y,sectionEnd);
+ const dateH=find(/^DATA D[AE] EMISSAO$/,dh.y,sectionEnd);
  const date=dateH?region(p,dateH.x-2,dateH.y+3,595,dateH.y+22).match(/(\d{2})\/(\d{2})\/(\d{4})/):null;
  const extras=pages.map(page=>{const h=page.find(t=>/^INFORMACOES COMPLEMENTARES$/.test(norm(t.s)));if(!h)return '';const right=page.find(t=>/^RESERVADO AO FISCO$/.test(norm(t.s))&&Math.abs(t.y-h.y)<20)?.x||(modern?372:319);return region(page,h.x-3,h.y+2,right-1,842)}).join(' ');
  const countryMap={CHILE:'Chile',ARGENTINA:'Argentina',PARAGUAI:'Paraguai',PARAGUAY:'Paraguai',URUGUAI:'Uruguai',URUGUAY:'Uruguai',PERU:'Peru',BOLIVIA:'Bolívia'};
