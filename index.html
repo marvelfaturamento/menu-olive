@@ -1388,6 +1388,7 @@ body[data-central-theme="light"] .sidebar::after{
       <button data-menu="leitor" onclick="abrirSistema(&#39;leitor&#39;)">🔎 Leitor Scanner</button>
       <button data-menu="assistenteCiot" onclick="abrirSistema(&#39;assistenteCiot&#39;)">🪪 Assistente CIOT</button>
       <button data-menu="calculadora" onclick="abrirSistema(&#39;calculadora&#39;)">🧮 Calculadora</button>
+      <button data-menu="emissorCRT" onclick="abrirSistema(&#39;emissorCRT&#39;)">📄 Emissor CRT</button>
     </div>
 
     
@@ -1877,7 +1878,8 @@ body[data-central-theme="light"] .sidebar::after{
       agrupaPdf: "modulos/agrupaPdf/index.html?v=56.9.7",
       leitor: "modulos/leitor/index.html?v=56.9.7",
       assistenteCiot: "modulos/assistenteCiot/index.html?v=1.0.1",
-      calculadora: "modulos/calculadora/index.html?v=1.0.0"
+      calculadora: "modulos/calculadora/index.html?v=1.0.0",
+      emissorCRT: "modulos/emissorCRT/index.html?v=15.1"
     };
 
     const TITULOS_MODULOS = {
@@ -1889,7 +1891,8 @@ body[data-central-theme="light"] .sidebar::after{
       agrupaPdf: { titulo: "🧩 Agrupa/remove PDF", subtitulo: "Ferramentas de organização e tratamento de PDFs" },
       leitor: { titulo: "🔎 Leitor Scanner", subtitulo: "Leitura e conferência de documentos" },
       assistenteCiot: { titulo: "🪪 Assistente CIOT", subtitulo: "Leitura de CT-es e preparação para emissão do CIOT" },
-      calculadora: { titulo: "🧮 Calculadora", subtitulo: "Nestlé e Geral — frete, ICMS, ADV e pedágio" }
+      calculadora: { titulo: "🧮 Calculadora", subtitulo: "Nestlé e Geral — frete, ICMS, ADV e pedágio" },
+      emissorCRT: { titulo: "📄 Emissor CRT", subtitulo: "Emissão de conhecimento internacional" }
     };
 
     let moduloAtualUrl = "";
@@ -2005,6 +2008,7 @@ body[data-central-theme="light"] .sidebar::after{
       leitor:{label:"Leitor Scanner",subs:["Ler PDF","Ler Imagem","Colar Print","Ler TXT","Ler XML NF-e","Scanner"]},
       assistenteCiot:{label:"Assistente CIOT",subs:["Importar","Agrupamento","Resumo","Exportar CSV"]},
       calculadora:{label:"Calculadora",subs:["Nestlé","Geral","Conversão de Valores"]},
+      emissorCRT:{label:"Emissor CRT",subs:[]},
       config:{label:"Config",subs:["Usuários e Acessos"]}
     };
     function esc(v){return String(v??"").replace(/[&<>"']/g,s=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[s]));}
