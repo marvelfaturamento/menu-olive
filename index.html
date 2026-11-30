@@ -1879,7 +1879,7 @@ body[data-central-theme="light"] .sidebar::after{
       leitor: "modulos/leitor/index.html?v=56.9.7",
       assistenteCiot: "modulos/assistenteCiot/index.html?v=1.0.1",
       calculadora: "modulos/calculadora/index.html?v=1.0.0",
-      emissorCRT: "modulos/emissorCRT/index.html?v=15.1"
+      emissorCRT: "modulos/emissorCRT/index.html?v=16.0"
     };
 
     const TITULOS_MODULOS = {
@@ -3403,5 +3403,52 @@ body[data-central-theme="light"] .sidebar::after{
   window.addEventListener('resize',sync,{passive:true});
   if(window.ResizeObserver){const sidebar=document.querySelector('.sidebar');if(sidebar)new ResizeObserver(sync).observe(sidebar)}
   new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});
+})();
+</script><script id="marvel-crt-brf-v16">
+(function(){
+const frame=document.getElementById('moduleFrame');
+if(!frame)return;
+function install(){
+ try{
+ const w=frame.contentWindow;
+ if(!w||!w.location.pathname.includes('/modulos/emissorCRT/')||typeof w.extractSpecial!=='function'||w.__brfReaderV16)return;
+ const original=w.extractSpecial;
+ w.extractSpecial=function(pages){
+ const data=original(pages);
+ if(!data||!String(data.layout).includes('BRF'))return data;
+ const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
+ const valid=t=>t.s.trim()&&!/^(?:l|I|CÓPIA|\.{1,})$/i.test(t.s.trim());
+ const p=pages[0].filter(valid);
+ const rows=(items)=>{const result=[];for(const t of [...items].sort((a,b)=>a.y-b.y||a.x-b.x)){let row=result.find(r=>Math.abs(r.y-t.y)<3);if(!row){row={y:t.y,items:[]};result.push(row)}row.items.push(t)}return result.map(r=>r.items.sort((a,b)=>a.x-b.x).map(t=>t.s.trim()).join(' ')).join('\n')};
+ const field=(re)=>{const h=p.find(t=>t.x>120&&t.x<180&&t.y<150&&re.test(norm(t.s)));if(!h)return '';return p.filter(t=>t.x>h.x+20&&t.x<320&&Math.abs(t.y-h.y)<8).sort((a,b)=>Math.abs(a.y-h.y)-Math.abs(b.y-h.y))[0]?.s.trim()||''};
+ const city=field(/^MUNICIPIO$/),uf=field(/^UF$/),name=field(/^NOME\s*\/\s*RAZAO SOCIAL$/),addr=field(/^ENDERECO$/),bairro=field(/^BAIRRO\s*\/\s*DISTRITO$/),cep=field(/^CEP$/),cnpj=field(/^CNPJ$/);
+ if(city&&/^[A-Z]{2}$/.test(uf)&&!/^[A-Z]{2}$/.test(city)&&!/\d/.test(city)){
+ data.origin=city+', '+uf+', Brasil';
+ if(name&&addr)data.sender=[name,addr+(bairro?' - '+bairro:''),city+' / '+uf+' - BRASIL'+(cep?' - CEP: '+cep:''),cnpj?'CNPJ: '+cnpj:''].filter(Boolean).join('\n');
+ }
+ const below=(re,lo,hi,right)=>{const h=p.find(t=>t.x>=69&&t.x<120&&t.y>lo&&t.y<hi&&re.test(norm(t.s)));if(!h)return '';return rows(p.filter(t=>t.x>=h.x-2&&t.x<right&&t.y>h.y+3&&t.y<h.y+17&&!/^(?:MUNICIPIO|FONE\s*\/\s*FAX|BAIRRO\s*\/\s*DISTRITO|UF|CEP|ENDERECO)$/.test(norm(t.s)))).replace(/\s*\.{2,}\s*$/,'').trim()};
+ const recv=below(/^NOME\s*\/\s*RAZAO SOCIAL$/,215,250,400),street=below(/^ENDERECO$/,250,275,350),town=below(/^MUNICIPIO$/,275,305,240);
+ if(recv&&street)data.receiver=[recv,street,[town||data.dest?.split(',')[0],data.country].filter(Boolean).join(' - ')].join('\n');
+ const goods=[];
+ for(const page of pages){
+ const items=page.filter(valid);
+ const productText=rows(items.filter(t=>t.x>=69&&t.x<190&&t.y>=500&&t.y<720));
+ const extraText=rows(items.filter(t=>t.x>=69&&t.x<420&&t.y>=720));
+ for(const text of [productText,extraText]){
+ const normalized=norm(text.replace(/\n/g,' '));
+ for(const m of normalized.matchAll(/DESCRICAO\s+ADICIONAL\s+PRODUTO\s*:\s*(.+?)(?=\s*;|\s*-{3,}|\s+\d{5,}\s|\s+DESCRICAO\s+ADICIONAL|\s+\*SUBTOTAL|$)/g)){
+ let v=m[1].replace(/\s+/g,' ').trim();
+ if(v&&!goods.includes(v))goods.push(v);
+ }
+ }
+ }
+ if(goods.length){const concise=goods.filter(v=>!goods.some(other=>other!==v&&v.startsWith(other+' ')));data.goods=(concise.length?concise:goods).join('\n')}
+ if(!data.goods){const candidates=p.filter(t=>t.x>=69&&t.x<190&&t.y>=500&&t.y<700&&/^\d{5,}\s+\p{L}/u.test(t.s.trim())).map(t=>t.s.trim().replace(/^\d+\s+/,''));data.goods=[...new Set(candidates)].join('\n')}
+ return data;
+ };
+ w.__brfReaderV16=true;
+ }catch(e){console.warn('Leitor CRT BRF',e)}
+}
+frame.addEventListener('load',install);install();
 })();
 </script></body></html>
