@@ -52,7 +52,12 @@ function readExplicitConsignee(text){
  const countries={CHILE:'Chile',ARGENTINA:'Argentina',PARAGUAY:'Paraguai',PARAGUAI:'Paraguai',URUGUAY:'Uruguai',URUGUAI:'Uruguai',PERU:'Peru',BOLIVIA:'Bolívia'};
  const norm=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
  const tail=address.match(/(?:\b\d{4,8}\s+|,\s*)([\p{L}][\p{L} .'-]{1,40}?)\s*[-/]\s*(CHILE|ARGENTINA|PARAGUAY|PARAGUAI|URUGUAY|URUGUAI|PER[UÚ]|BOL[IÍ]VIA)\s*$/iu);
- if(!tail)return {consignee:name+'\n'+address};
+ if(!tail){
+ const alt=address.match(/(?:\b\d{1,8}\s+|,\s*)([\p{L}][\p{L} .'-]{1,40}?)\s*[,/-]\s*(CHILE|ARGENTINA|PARAGUAY|PARAGUAI|URUGUAY|URUGUAI|PER[UÚ]|BOL[IÍ]VIA)(?=\s*(?:(?:RUT|CUIT|RUC|NIT)\b|$))/iu);
+ if(!alt)return {consignee:name+'\n'+address};
+ const country=countries[norm(alt[2])],city=alt[1].trim();
+ return {consignee:name+'\n'+address,dest:city+', '+country,country};
+ }
  const country=countries[norm(tail[2])], city=tail[1].trim();
  return {consignee:name+'\n'+address, dest:city+', '+country,country};
 }
@@ -498,7 +503,7 @@ function applyExplicitDelivery(data,pages){
  const text=chunks.join(' '), delivery=readExplicitConsignee(text);
  if(!delivery)return data;
  Object.assign(data,delivery);
- if(delivery.dest&&delivery.country){data.direction='expo';data.explicitDelivery=true;const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();if(/PONTO DE CRUZE\s*:\s*BRASIL\s*\/\s*ARGENTINA\s*:\s*SAO BORJA\s*\/\s*SANTO TOME/i.test(norm(text)))data.preferredBorder='0';}
+ if(delivery.dest&&delivery.country){if(String(data.layout).includes('Bugio / Ecofrigo')){const rows=String(data.receiver||'').split('\n');rows[0]=rows[0].replace(/\s+ENDEREÇO\s+BAIRRO\s*\/\s*DISTRITO.*$/i,'');if(!rows.join(' ').toLowerCase().includes(delivery.country.toLowerCase())&&rows.length)rows[rows.length-1]+=', '+delivery.country;data.receiver=rows.join('\n');}data.direction='expo';data.explicitDelivery=true;const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();if(/PONTO DE CRUZE\s*:\s*BRASIL\s*\/\s*ARGENTINA\s*:\s*SAO BORJA\s*\/\s*SANTO TOME/i.test(norm(text)))data.preferredBorder='0';}
  return data;
 }
 function extractMinerva(pages){
