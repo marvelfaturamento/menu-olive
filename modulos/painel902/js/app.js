@@ -1195,7 +1195,7 @@ function reclassify(){
     }
 
     if(
-      semRegraPadrao &&
+      !checkpointRule &&
       !isUFEx(row.ufRem) &&
       !isUFEx(row.ufDest) &&
       ufPosicaoAtual &&
