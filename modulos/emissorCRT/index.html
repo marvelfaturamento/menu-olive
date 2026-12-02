@@ -88,6 +88,26 @@ function extractMaster(pages){
  }
  const vol=online?a(10,511,108,525):a(0,404,77,418),speciesText=online?a(109,511,205,535):a(77,404,194,418);
  const date=(online?a(495,256,595,270):a(500,194,595,205)).match(/(\d{2})\/(\d{2})\/(\d{4})/),freight=money(online?a(15,382,77,396):a(105,285,201,297)),payer=online?a(230,467,334,480):a(205,370,300,382);
+ if(online){
+  // Read values relative to their printed labels, not fixed y bands.
+  const label=(re,lo=0,hi=842)=>p.filter(z=>z.y>=lo&&z.y<hi&&re.test(norm(z.s))).sort((u,v)=>u.y-v.y)[0];
+  const below=(h,left,right,depth=19)=>h?reg(p,left,h.y+1.5,right,h.y+depth):'';
+  const section=label(/^DESTINATARIO\s*\/\s*REMETENTE$/),transport=label(/^TRANSPORTADOR\s*\/\s*VOLUMES TRANSPORTADOS$/),product=label(/^DADOS DOS PRODUTOS\s*\/\s*SERVICOS$/);
+  const lo=section?.y||230,hi=transport?.y||465;
+  const nameH=label(/^NOME\s*\/\s*RAZAO SOCIAL$/,lo,hi),streetH=label(/^ENDERECO$/,lo,hi),districtH=label(/^BAIRRO\s*\/\s*DISTRITO$/,lo,hi),cityH=label(/^MUNICIPIO$/,lo,hi),dateH=label(/^DATA DA EMISSAO$/,lo,hi);
+  const name=below(nameH,10,365,17),street2=below(streetH,10,300,17),district2=below(districtH,300,429,17),buyerLoc=below(cityH,10,270,17);
+  const party2=[name,street2,district2,/\bUSA\b/i.test(buyerLoc)||/^GA\s+\d{5}\b/i.test(district2)?'Estados Unidos':buyerLoc.replace(/^EXTERIOR\s*[-–]?\s*/i,'')].filter(Boolean).join('\n');
+  const em=p.find(z=>/^MASTER AGROINDUSTRIAL S\/A$/i.test(z.s.trim()));
+  const address2=em?reg(p,15,em.y+2,220,em.y+31):'';
+  const cityRow=p.find(z=>z.x<220&&z.y>60&&z.y<155&&/\b[A-Z]{2}\b/.test(z.s)&&/\bCEP\b/i.test(z.s));
+  const cityMatch=cityRow?.s.match(/^\s*([\p{L} .'-]+?)\s*[-/]\s*([A-Z]{2})\b/iu);
+  const origin2=cityMatch?[cityMatch[1].trim(),cityMatch[2].toUpperCase(),'Brasil'].join(', '):origin;
+  const qtyH=label(/^QUANTIDADE$/,hi,product?.y||550),spH=label(/^ESPECIE$/,hi,product?.y||550),grossH=label(/^PESO BRUTO$/,hi,product?.y||550),netH=label(/^PESO LIQUIDO$/,hi,product?.y||550);
+  const valueH=label(/^(?:TOTAL PRODUTOS|VALOR TOTAL DOS PRODUTOS)$/,lo,hi),freightH=label(/^(?:FRETE|VALOR DO FRETE)$/,lo,hi),payerH=label(/^FRETE POR CONTA$/,hi,product?.y||550);
+  const qty=below(qtyH,10,108,19),sp=below(spH,109,205,24),gross2=money(below(grossH,394,489,19)),net2=money(below(netH,489,595,19)),value2=money(below(valueH,valueH?.x-3||519,595,19)),freight2=money(below(freightH,10,78,19)),payer2=below(payerH,230,334,19);
+  const d2=below(dateH,495,595,19).match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  return {layout:'Master Agroindustrial — DANFE Online V2',sender:[em?.s.trim(),address2,cityRow?.s.trim(),'CNPJ: '+cnpj].filter(Boolean).join('\n'),receiver:party2,consignee,notify:party2,origin:origin2,dest:country&&cityDest?cityDest+', '+country:'',country,direction:'expo',explicitDelivery:!!(country&&cityDest),goods:[...new Set(goods)].join('\n'),ncm:[...new Set(ncms)].join(' / '),vol:Number(qty.match(/\d[\d.]*/)?.[0]?.replace(/\./g,''))||'',species:species(sp),gross:gross2,net:net2,value:value2,goodsCurrency:'BRL',freight:freight2>0?freight2:'',freightKnown:freight2!=='',freightCurrency:'BRL',incoterm:/^0\b/.test(payer2)?'CIP':/^1\b/.test(payer2)?'FCA':undefined,cube:0,docs:'NF-e Nº '+Number(key.slice(25,34)),date:d2?d2[3]+'-'+d2[2]+'-'+d2[1]:'',originNote:'Destino efetivo pelo consignatário. Confira a aduana brasileira; Los Andes é o ponto de entrada no Chile.'};
+ }
  return {layout:online?'Master Agroindustrial — DANFE Online':'Master Agroindustrial — Sulita original',sender:[emitter,street,cityLine,'CNPJ: '+cnpj].filter(Boolean).join('\n'),receiver,consignee,notify:receiver,origin,dest:country&&cityDest?cityDest+', '+country:'',country,direction:'expo',explicitDelivery:!!(country&&cityDest),goods:[...new Set(goods)].join('\n'),ncm:[...new Set(ncms)].join(' / '),vol:Number(vol.replace(/\D/g,''))||'',species:species(speciesText),gross:money(online?a(394,511,489,530):a(393,404,491,418)),net:money(online?a(489,511,595,530):a(492,404,595,418)),value:money(online?a(519,362,595,375):a(0,285,105,297)),goodsCurrency:'BRL',freight:freight>0?freight:'',freightKnown:freight!=='',freightCurrency:'BRL',incoterm:/^0\b/.test(payer)?'CIP':/^1\b/.test(payer)?'FCA':undefined,cube:0,docs:'NF-e Nº '+Number(key.slice(25,34)),date:date?date[3]+'-'+date[2]+'-'+date[1]:'',originNote:'Destino efetivo pelo consignatário. Confira a aduana brasileira; Los Andes é o ponto de entrada no Chile.'};
 }
 function extractFrimesa(pages){
