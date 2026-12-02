@@ -414,20 +414,21 @@ function extractNaturafrig(pages){
  if(!cnpj||!/\bNATURAFRIG ALIMENTOS\b/.test(norm(emitter)))return null;
  const street=reg(98,91,246,110).replace(/Complemento\s*:\s*/i,' - ');
  const district=reg(98,110,246,120).replace(/\s*Cep\s*:/i,' - CEP: ');
- const cityLine=reg(98,120,246,129),city=cityLine.match(/([\p{L} .'-]+?)\s*\/\s*([A-Z]{2})\b/iu);
+ const cityLine=reg(98,115,246,129).split(/\bFone\s*:/i)[0].trim(),city=cityLine.match(/([\p{L} .'-]+?)\s*\/\s*([A-Z]{2})\b/iu);
  const buyer=reg(15,210,275,220),buyerStreet=reg(15,227,230,240).replace(/,\s*SN\s*,?\s*ISENTO\s*$/i,'').trim();
  const info=pages.map(page=>{const h=page.find(t=>norm(t.s)==='INFORMACOES COMPLEMENTARES');if(!h)return '';const edge=page.find(t=>norm(t.s)==='RESERVADO AO FISCO'&&Math.abs(t.y-h.y)<5)?.x||343;return region(page,0,h.y+3,edge,842)}).join(' ');
  const block=info.match(/\bCONSIGNAT[ÁA]RIO\s*:\s*(.+?)(?=\s*[-–]\s*REGISTRO\s*:|\s*\bREGISTRO\s*:|\s+TEL\s*:|\s+NAO INCIDENCIA|\s*;|\s*\||$)/i)?.[1]?.trim()||'';
- const id=block.match(/\b(RUT|CUIT|RUC)\s*:\s*([\d.-]+)/i);
+ const id=block.match(/\b(RUT|CUIT|RUC)\s*[.:]?\s*([\d.-]+)/i),buyerId=buyerStreet.match(/\b(RUT|CUIT|RUC)\s*[.:]?\s*([\d.-]+)/i);
  const sep=block.indexOf(','), consigName=sep>0?block.slice(0,sep).trim():'';
- const addr=sep>0?block.slice(sep+1).replace(/\s*,?\s*(?:RUT|CUIT|RUC)\s*:.*$/i,'').trim():'';
+ const addr=sep>0?block.slice(sep+1).replace(/\s*,?\s*(?:RUT|CUIT|RUC)\s*:.*$/i,'').replace(/[,;\s]+$/g,'').trim():'';
  const countries={URUGUAI:'Uruguai',URUGUAY:'Uruguai',ARGENTINA:'Argentina',CHILE:'Chile',PARAGUAI:'Paraguai',PARAGUAY:'Paraguai',PERU:'Peru',BOLIVIA:'Bolívia'};
  const countryKey=norm(addr).match(/\b(URUGUAI|URUGUAY|ARGENTINA|CHILE|PARAGUAI|PARAGUAY|PERU|BOLIVIA)\s*$/)?.[1],country=countries[countryKey]||'';
  const location=addr.match(/\b(?:N[º°.]?\s*)?\d+\s+([\p{L}][\p{L} .'-]+?)\s*,\s*([\p{L}][\p{L} .'-]+?)\s*,\s*(?:URUGUAI|URUGUAY|ARGENTINA|CHILE|PARAGUAI|PARAGUAY|PERU|BOL[IÍ]VIA)\s*$/iu);
- const dest=location&&country?[location[1].trim(),location[2].trim(),country].join(', '):'';
- const consignee=[consigName,addr,id?id[1].toUpperCase()+': '+id[2]:''].filter(Boolean).join('\n');
- const same=consigName&&norm(consigName)===norm(buyer);
- const receiver=same&&addr?[buyer,addr,id?id[1].toUpperCase()+': '+id[2]:''].filter(Boolean).join('\n'):[buyer,buyerStreet].filter(Boolean).join('\n');
+ const simpleTown=addr.match(/,\s*([\p{L}][\p{L} .'-]+?)\s*,\s*(?:URUGUAI|URUGUAY|ARGENTINA|CHILE|PARAGUAI|PARAGUAY|PERU|BOL[IÍ]VIA)\s*$/iu)?.[1];const dest=country?(location?[location[1].trim(),location[2].trim(),country].join(', '):simpleTown?[simpleTown.trim(),country].join(', '):''):'';
+ const same=consigName&&norm(consigName).replace(/[^A-Z0-9]/g,'')===norm(buyer).replace(/[^A-Z0-9]/g,'');
+ const partyId=id||(same?buyerId:null);
+ const consignee=[consigName,addr,partyId?partyId[1].toUpperCase()+': '+partyId[2]:''].filter(Boolean).join('\n');
+ const receiver=same&&addr?[buyer,addr,partyId?partyId[1].toUpperCase()+': '+partyId[2]:''].filter(Boolean).join('\n'):[buyer,buyerStreet].filter(Boolean).join('\n');
  const money=x=>{let m=String(x||'').match(/\d[\d.]*,\d+/);return m?Number(m[0].replace(/\./g,'').replace(',','.')):''};
  const products=[],ncms=[];
  for(const page of pages){
@@ -445,7 +446,7 @@ function extractNaturafrig(pages){
  const key=reg(340,97,595,112).replace(/\D/g,'').match(/^\d{44}$/)?.[0];
  const nf=key?.slice(25,34)||reg(245,111,335,124).match(/\d{6,}/)?.[0]||'';
  const date=reg(480,209,595,220).match(/(\d{2})\/(\d{2})\/(\d{4})/),freight=money(reg(15,333,110,345)),vol=reg(15,405,73,418).match(/^\d[\d.]*$/)?.[0];
- return {layout:'Naturafrig — TOTVS retrato',sender:[emitter,street,district,cityLine+' - BRASIL','CNPJ: '+cnpj].filter(Boolean).join('\n'),receiver,consignee,origin:city?city[1].trim()+', '+city[2].toUpperCase()+', Brasil':'',dest,country,direction:'expo',explicitDelivery:!!dest,goods:[...new Set(products)].join('\n'),ncm:[...new Set(ncms)].join(' / '),vol:vol?Number(vol.replace(/\./g,'')):'',species:species(reg(70,405,280,418)),gross:money(reg(463,405,521,418)),net:money(reg(521,405,595,418)),value:money(reg(468,312,595,326)),goodsCurrency:'BRL',freight:freight>0?freight:'',freightKnown:freight!=='',freightCurrency:'BRL',incoterm:payer==='0'?'CIP':payer==='1'?'FCA':undefined,cube:0,docs:nf?'NF-e Nº '+nf:'',date:date?date[3]+'-'+date[2]+'-'+date[1]:'',originNote:freight===0?'Frete zerado na NF: informe o frete contratado.':''};
+ return {layout:'Naturafrig — TOTVS retrato',sender:[emitter,street,district,cityLine+' - BRASIL','CNPJ: '+cnpj].filter(Boolean).join('\n'),receiver,consignee,notify:receiver,origin:city?city[1].trim()+', '+city[2].toUpperCase()+', Brasil':'',dest,country,direction:'expo',explicitDelivery:!!dest,goods:[...new Set(products)].join('\n'),ncm:[...new Set(ncms)].join(' / '),vol:vol?Number(vol.replace(/\./g,'')):'',species:species(reg(70,405,280,418)),gross:money(reg(463,405,521,418)),net:money(reg(521,405,595,418)),value:money(reg(468,312,595,326)),goodsCurrency:'BRL',freight:freight>0?freight:'',freightKnown:freight!=='',freightCurrency:'BRL',incoterm:payer==='0'?'CIP':payer==='1'?'FCA':undefined,cube:0,docs:nf?'NF-e Nº '+nf:'',date:date?date[3]+'-'+date[2]+'-'+date[1]:'',originNote:freight===0?'Frete zerado na NF: informe o frete contratado.':''};
 }
 function extractSearaV2(pages){
  const p=pages[0],norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
