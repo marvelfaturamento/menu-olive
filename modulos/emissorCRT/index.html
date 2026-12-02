@@ -514,7 +514,16 @@ function extractEcofrigo(pages){
 }
 function applyExplicitDelivery(data,pages){
  const chunks=pages.map(p=>{const h=p.find(t=>/^INFORMA[CÇ][ÕO]ES COMPLEMENTARES$/i.test(t.s.trim()));if(!h)return '';const right=p.find(t=>Math.abs(t.y-h.y)<4&&/RESERVADO AO FISCO/i.test(t.s));return p.filter(t=>t.y>h.y&&t.x<(right?.x||420)).sort((a,b)=>Math.abs(a.y-b.y)>2?a.y-b.y:a.x-b.x).map(t=>t.s).join(' ')});
- const text=chunks.join(' '), delivery=readExplicitConsignee(text);
+ const text=chunks.join(' ');let delivery=readExplicitConsignee(text);
+ if(String(data.layout).includes('Bugio / Ecofrigo')){
+ const raw=String(text).replace(/\s+/g,' ');
+ const block=raw.match(/\bCONSIGNAT[ÁA]RIO\s*:\s*(.*?)(?=;|\/\/|\s+PLACA\b|$)/i)?.[1]||'';
+ const m=block.match(/(?:,|\s)\s*(CHILE|ARGENTINA|PARAGUAY|PARAGUAI|URUGUAY|URUGUAI|PER[UÚ]|BOL[IÍ]VIA)\s*(?=(?:RUT|CUIT|RUC|NIT)\b|$)/iu);
+ const countries={CHILE:'Chile',ARGENTINA:'Argentina',PARAGUAY:'Paraguai',PARAGUAI:'Paraguai',URUGUAY:'Uruguai',URUGUAI:'Uruguai',PERU:'Peru',BOLIVIA:'Bolívia'};
+ if(m){const country=countries[m[1].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()];const town=String(data.dest||'').trim();const n=block.match(/^(.+?\bS\s*\.?\s*A\.?)(?=\s|,|$)/i);const name=n?.[1]?.trim()||'';const id=block.match(/\b(RUT|CUIT|RUC|NIT)\s*[.:]?\s*([\d.-]+[\dK])/i);const address=name?block.slice(name.length,m.index).replace(/^[,\s]+|[,\s]+$/g,''):'';const consignee=name?[name,address,country,id?id[1]+': '+id[2]:''].filter(Boolean).join('\n'):(delivery?.consignee||block);delivery={...delivery,consignee,country,dest:town&&!town.toLowerCase().includes(country.toLowerCase())?town+', '+country:town};}
+ const rows=String(data.receiver||'').split('\n');rows[0]=rows[0].replace(/\s+ENDERE[CÇ]O\s+BAIRRO\s*\/\s*DISTRITO.*$/i,'');data.receiver=rows.join('\n');
+ if(/PONTO DE CRUZE\s*:\s*SAO BORJA\s*\/\s*SANTO TOME/i.test(raw.normalize('NFD').replace(/[\u0300-\u036f]/g,'')))data.preferredBorder='0';
+ }
  if(!delivery)return data;
  Object.assign(data,delivery);
  if(delivery.dest&&delivery.country){if(String(data.layout).includes('Bugio / Ecofrigo')){const rows=String(data.receiver||'').split('\n');rows[0]=rows[0].replace(/\s+ENDEREÇO\s+BAIRRO\s*\/\s*DISTRITO.*$/i,'');if(!rows.join(' ').toLowerCase().includes(delivery.country.toLowerCase())&&rows.length)rows[rows.length-1]+=', '+delivery.country;data.receiver=rows.join('\n');}data.direction='expo';data.explicitDelivery=true;const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();if(/PONTO DE CRUZE\s*:\s*BRASIL\s*\/\s*ARGENTINA\s*:\s*SAO BORJA\s*\/\s*SANTO TOME/i.test(norm(text)))data.preferredBorder='0';}
