@@ -1384,6 +1384,7 @@ body[data-central-theme="light"] .sidebar::after{
       <button data-menu="refaturamento" onclick="abrirSistema(&#39;refaturamento&#39;)">🔁 Refaturamento</button>
       <button data-menu="faturamento" onclick="abrirSistema(&#39;faturamento&#39;)">💰 Faturamento</button>
       <button data-menu="painel902" onclick="abrirSistema(&#39;painel902&#39;)">🚚 Painel 902</button>
+      <button data-menu="painelMeli" onclick="abrirSistema(&#39;painelMeli&#39;)">📦 Painel MELI</button>
       <button data-menu="agrupaPdf" onclick="abrirSistema(&#39;agrupaPdf&#39;)">🧩 Agrupa/remove PDF</button>
       <button data-menu="leitor" onclick="abrirSistema(&#39;leitor&#39;)">🔎 Leitor Scanner</button>
       <button data-menu="assistenteCiot" onclick="abrirSistema(&#39;assistenteCiot&#39;)">🪪 Assistente CIOT</button>
@@ -1546,6 +1547,7 @@ body[data-central-theme="light"] .sidebar::after{
         <div class="card-hint">Clique para abrir o módulo</div>
       </div>
 
+      <div class="module-card module-meli" onclick="abrirSistema(&#39;painelMeli&#39;)" role="button" tabindex="0" onkeydown="atalhoAbrir(event, &#39;painelMeli&#39;)"><div class="module-header"><div class="module-title">📦 Painel MELI</div><div class="module-badge">Teste local</div></div><div class="module-desc">Conciliação independente de cargas MELI e CT-es do 624.</div></div>
       <div class="module-card module-902" onclick="abrirSistema(&#39;painel902&#39;)" role="button" tabindex="0" onkeydown="atalhoAbrir(event, &#39;painel902&#39;)">
         <div class="module-header">
           <div class="module-title">🚚 Painel 902</div>
@@ -1729,6 +1731,7 @@ body[data-central-theme="light"] .sidebar::after{
       const s = getSessaoMenu();
       if (!s) return "bloqueado";
       if (s.perfil === "admin") return "admin";
+      if (nome === "painelMeli") return s.permissoes?.painelMeli?.access_level || "bloqueado";
       return s.permissoes?.[nome]?.access_level || s.perfil || "bloqueado";
     }
 
@@ -1875,6 +1878,7 @@ body[data-central-theme="light"] .sidebar::after{
       refaturamento: "modulos/refaturamento/index.html?v=20260731-motivos",
       faturamento: "modulos/faturamento/index.html",
       painel902: "modulos/painel902/index.html",
+      painelMeli: "modulos/painelMeli/index.html?v=1",
       agrupaPdf: "modulos/agrupaPdf/index.html?v=56.9.7",
       leitor: "modulos/leitor/index.html?v=56.9.7",
       assistenteCiot: "modulos/assistenteCiot/index.html?v=1.0.1",
@@ -1888,6 +1892,7 @@ body[data-central-theme="light"] .sidebar::after{
       refaturamento: { titulo: "🔁 Refaturamento", subtitulo: "Controle de refaturados, substitutos e análises" },
       faturamento: { titulo: "💰 Faturamento", subtitulo: "Faturamento bruto, líquido, metas e indicadores" },
       painel902: { titulo: "🚚 Painel 902", subtitulo: "Acompanhamento operacional, aduanas, alertas e finalizados" },
+      painelMeli: { titulo: "📦 Painel MELI", subtitulo: "Conciliação de cargas e CT-es" },
       agrupaPdf: { titulo: "🧩 Agrupa/remove PDF", subtitulo: "Ferramentas de organização e tratamento de PDFs" },
       leitor: { titulo: "🔎 Leitor Scanner", subtitulo: "Leitura e conferência de documentos" },
       assistenteCiot: { titulo: "🪪 Assistente CIOT", subtitulo: "Leitura de CT-es e preparação para emissão do CIOT" },
@@ -2004,6 +2009,7 @@ body[data-central-theme="light"] .sidebar::after{
       refaturamento:{label:"Refaturamento",subs:["Dashboard","Registros","Conciliação","Análise de Motivos","Análise de Usuários","Performance Usuários","Performance Anual","Análise de Clientes","Análise por Setor","Análise Anual","Cadastro Manual","Configuração"]},
       faturamento:{label:"Faturamento",subs:["Dashboard Real","Dashboard Operacional","Diário","Gráficos","Gráfico anual","Config"]},
       painel902:{label:"Painel 902",subs:["Painel Ativo","Ag nota","Aduana","Clientes alerta nacional","Clientes alerta internacional impo","Clientes alerta internacional expo","Finalizados","Configurações"]},
+      painelMeli:{label:"Painel MELI",subs:[]},
       agrupaPdf:{label:"Agrupa/remove PDF",subs:["Agrupar documentos do mesmo conjunto","Agrupar documentos geral","Separar PDF","Remover páginas"]},
       leitor:{label:"Leitor Scanner",subs:["Ler PDF","Ler Imagem","Colar Print","Ler TXT","Ler XML NF-e","Scanner"]},
       assistenteCiot:{label:"Assistente CIOT",subs:["Importar","Agrupamento","Resumo","Exportar CSV"]},
