@@ -2852,8 +2852,9 @@ body[data-central-theme="light"] .sidebar::after{
      {selector:'.module-902',nome:'Painel 902',cfg:SUPABASES.painel902}
    ];
    const limit=500*1024*1024;
-   const healthInterval=15*24*60*60*1000;
-   const healthCachePrefix='marvel_health_15d_v1_';
+   const healthInterval=24*60*60*1000;
+   const healthCachePrefix='marvel_health_15d_v1_'; // Mantém as medições já salvas; validade agora de 24 horas.
+   let healthBusy=false,healthNextCheck=0;
    function cachedMeasurement(name){
      try{
        const value=JSON.parse(localStorage.getItem(healthCachePrefix+name)||'null');
@@ -2881,7 +2882,7 @@ body[data-central-theme="light"] .sidebar::after{
      if(!panel)return false;
      try{
        const cached=cachedMeasurement(entry.nome);
-       const fresh=cached&&Date.now()-cached.at<healthInterval;
+       const fresh=cached&&Date.now()>=cached.at&&Date.now()-cached.at<healthInterval;
        // Dados usa REST sem canal realtime, preservando o desenho atual.
        let bytes;
        if(fresh){bytes=cached.bytes;}
@@ -2935,13 +2936,27 @@ body[data-central-theme="light"] .sidebar::after{
      }
    }
    async function refreshHealth(){
-     const measured=await Promise.all(monitorados.map(measure));
-     const ready=measured.filter(Boolean).length;
-     const overall=document.getElementById('healthOverviewStatus');
-     if(overall)overall.textContent=ready+' de '+monitorados.length+' projetos com medição real • consulta a cada 15 dias';
+     if(healthBusy||document.hidden||Date.now()<healthNextCheck)return;
+     healthBusy=true;
+     try{
+       const measured=await Promise.all(monitorados.map(measure));
+       const ready=measured.filter(Boolean).length;
+       const overall=document.getElementById('healthOverviewStatus');
+       if(overall)overall.textContent=ready+' de '+monitorados.length+' projetos com medição real • consulta a cada 24 horas';
+     }finally{
+       const now=Date.now();
+       const expirations=monitorados.map(entry=>{
+         const saved=cachedMeasurement(entry.nome);
+         return saved&&saved.at<=now&&saved.at+healthInterval>now?saved.at+healthInterval:now+healthInterval;
+       });
+       healthNextCheck=Math.min(...expirations);
+       healthBusy=false;
+     }
    }
    refreshHealth();
-   // A nova consulta acontece ao abrir o painel após vencer o cache de 15 dias.
+   // Apenas verifica localmente a validade do cache; a RPC só roda após 24 horas.
+   setInterval(refreshHealth,60000);
+   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshHealth();});
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initialize);
  else initialize();
