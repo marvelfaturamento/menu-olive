@@ -256,10 +256,10 @@ function extractBelloV29(pages){
  const em=p.find(t=>t.y>65&&t.y<135&&/^BELLO ALIMENTOS LTDA\b/.test(norm(t.s)));
  const online=em?em.x<95:/EXTERIOR\s*-\s*URUGUAY/.test(all);
  const extra=norm(rows.filter(r=>r.y>690).map(r=>r.s).join(' '));
- const block=extra.match(/\bCONSIG(?:NATARIO|NEE)?\s*:\s*(.+?)(?=\s+PAIS DE TRANSITO|\s+PORTO|\s+FORAM CARREGADOS|$)/)?.[1]||'';
+ const block=extra.match(/\bCONS(?:IG(?:NATARIO|NEE)?)?\.?\s*:\s*(.+?)(?=\s+PAIS DE TRANSITO|\s+PORTO|\s+FORAM CARREGADOS|$)/)?.[1]||'';
  const party=block.match(/^(.+?\b(?:SPA|S\.?\s*A\.?|LTDA\.?))\s+(.+?)\s*,?\s*(CHILE|ARGENTINA|URUGUAI|URUGUAY|PARAGUAI|PARAGUAY|PERU|BOLIVIA)\s*(RUT|CUIT|RUC)\s*[.:]?\s*([\d.-]+[0-9K])/i);
  if(!party)return null;
- const countries={CHILE:'Chile',ARGENTINA:'Argentina',URUGUAI:'Uruguai',URUGUAY:'Uruguai',PARAGUAI:'Paraguai',PARAGUAY:'Paraguai',PERU:'Peru',BOLIVIA:'Bolívia'},country=countries[party[3]],address=party[2].replace(/,\s*$/,''),town=/\bPUDAHUEL\s*,?\s*SANTIAGO\b/.test(address)?'Pudahuel, Santiago':address.match(/,\s*([\p{L} .'-]+)$/u)?.[1]||'';
+ const countries={CHILE:'Chile',ARGENTINA:'Argentina',URUGUAI:'Uruguai',URUGUAY:'Uruguai',PARAGUAI:'Paraguai',PARAGUAY:'Paraguai',PERU:'Peru',BOLIVIA:'Bolívia'},country=countries[party[3]],address=party[2].replace(/,\s*$/,''),town=/\bPUDAHUEL\s*,?\s*SANTIAGO\b/.test(address)?'Pudahuel, Santiago':address.match(/\b(HUECHURABA)\s*$/i)?.[1]||address.match(/,\s*([\p{L} .'-]+)$/u)?.[1]||'';
  const band=(x0,y0,x1,y1)=>rows.flatMap(r=>r.ts.filter(t=>t.x>=x0&&t.x<x1&&t.y>=y0&&t.y<y1)).map(t=>t.s.trim()).join(' ').replace(/\s+/g,' ').trim();
  const header=rows.filter(r=>r.y>65&&r.y<160).map(r=>r.s).join(' ');
  const name=(em?.s.match(/BELLO ALIMENTOS LTDA(?:\s+\d{1,3})?/i)?.[0]||header.match(/BELLO ALIMENTOS LTDA(?:\s+\d{1,3})?/i)?.[0]||'').trim();
@@ -269,7 +269,7 @@ function extractBelloV29(pages){
  const buyer=band(0,online?210:215,online?355:338,online?225:228).replace(/\s*-\s*\d+$/,'').trim();
  const buyerStreet=band(0,230,online?280:295,244),buyerDistrict=band(online?280:295,230,online?403:430,244);
  const buyerCountry=/\b(?:URUGUAY|URUGUAI|MONTEVIDEO)\b/.test(norm(band(0,230,280,260)))?'Uruguai':'';
- const receiver=[buyer,buyerStreet,buyerDistrict,buyerCountry].filter(Boolean).join('\n');
+ const same=norm(buyer).replace(/[^A-Z0-9]/g,'')===norm(party[1]).replace(/[^A-Z0-9]/g,'');const receiver=same?[party[1],address,country,party[4]+': '+party[5]].join('\n'):[buyer,buyerStreet,buyerDistrict,buyerCountry].filter(Boolean).join('\n');
  const nums=(v)=>[...String(v||'').matchAll(/(?:\d{1,3}(?:\.\d{3})+|\d+),\d+/g)].map(m=>Number(m[0].replace(/\./g,'').replace(',','.')));
  const last=v=>nums(v).at(-1)??'';
  const value=last(band(online?520:465,315,595,332)),freight=last(band(0,335,online?71:107,352));
@@ -282,10 +282,10 @@ function extractBelloV29(pages){
  const sp=band(online?66:112,405,online?165:172,420);
  const ncms=[],products=[];const productRows=rows.filter(r=>r.y>440&&r.y<675);
  for(let k=0;k<productRows.length;k++){const r=productRows[k],m=r.s.match(/\b(\d{8})\s+(?:\d{3}|\d\/\d{2})\s+\d{4}\b/);if(!m)continue;ncms.push(m[1]);let d=r.s.slice(0,m.index).replace(/^\d{5,}\s+/,'').replace(/^\d+\s*-\s*/,'').trim();for(let j=k+1;j<productRows.length&&productRows[j].y-r.y<33;j++){let q=productRows[j];if(/\b\d{8}\s+(?:\d{3}|\d\/\d{2})/.test(q.s)||/^\d{5,}\s/.test(q.s))break;d+=' '+q.s}if(d.trim())products.push(d.trim())}
- const full=extra.match(/\b(CARNE CONGELADA DE FRANGO SEM OSSO AMACIADA MECANICAMENTE ADICIONADA DE SAL, ADITIVOS E AGUA\s*-\s*MEIO PEITO SEM PELE)\b/)?.[1];
+ const full=extra.match(/\b(CARNE CONGELADA DE FRANGO SEM OSSO AMACIADA MECANICAMENTE ADICIONADA DE SAL, ADITIVOS E AGUA\s*-?\s*MEIO PEITO SEM PELE)\b/)?.[1];
  const date=band(480,210,595,228).match(/(\d{2})\/(\d{2})\/(\d{4})/);
  const payer=band(online?170:280,365,online?265:355,381);
- const out={layout:'Bello — '+(online?'DANFE Online':'Original')+' V29',sender:[name,street,cm?cm[1].trim()+' - '+cm[2]+' - BRASIL':'',cep?'CEP: '+cep:'','CNPJ: '+cnpj].filter(Boolean).join('\n'),receiver,consignee:[party[1],address,country,party[4]+': '+party[5]].join('\n'),notify:receiver,origin:cm?[cm[1].trim(),cm[2],'Brasil'].join(', '):'',dest:town&&country?town+', '+country:'',country,direction:'expo',explicitDelivery:!!town,goods:products.length===1&&full?full:[...new Set(products)].join('\n'),ncm:[...new Set(ncms)].join(' / '),vol,species:species(sp),gross,net,value,goodsCurrency:'BRL',freight:freight>0?freight:'',freightKnown:freight!=='',freightCurrency:'BRL',incoterm:/\b0\s*-/.test(payer)?'CIP':/\b1\s*-/.test(payer)?'FCA':undefined,cube:0,docs:'NF-e Nº '+Number(key.slice(25,34)),date:date?date[3]+'-'+date[2]+'-'+date[1]:'',originNote:'Confira a aduana brasileira; Los Andes é o ponto de entrada no Chile.'};
+ const out={layout:'Bello — '+(online?'DANFE Online':'Original')+' V30',sender:[name,street,cm?cm[1].trim()+' - '+cm[2]+' - BRASIL':'',cep?'CEP: '+cep:'','CNPJ: '+cnpj].filter(Boolean).join('\n'),receiver,consignee:[party[1],address,country,party[4]+': '+party[5]].join('\n'),notify:receiver,origin:cm?[cm[1].trim(),cm[2],'Brasil'].join(', '):'',dest:town&&country?town+', '+country:'',country,direction:'expo',explicitDelivery:!!town,goods:products.length===1&&full?full:[...new Set(products)].join('\n'),ncm:[...new Set(ncms)].join(' / '),vol,species:species(sp),gross,net,value,goodsCurrency:'BRL',freight:freight>0?freight:'',freightKnown:freight!=='',freightCurrency:'BRL',incoterm:/\b0\s*-/.test(payer)?'CIP':/\b1\s*-/.test(payer)?'FCA':undefined,cube:0,docs:'NF-e Nº '+Number(key.slice(25,34)),date:date?date[3]+'-'+date[2]+'-'+date[1]:'',originNote:'Confira a aduana brasileira; Los Andes é o ponto de entrada no Chile.'};
  return out;
 }
 function extractBelloTriangular(pages){
