@@ -506,10 +506,20 @@ async function loadLocal(){
   if(!Array.isArray(state.config.checkpoints)) state.config.checkpoints = [{cliente:'MINERVA', cidade:'VARGINHA', ufDestino:'EX', destinoBucket:'alertaInt'}];
   if(!Array.isArray(state.config.checkpoints)) state.config.checkpoints = [{cliente:'MINERVA', cidade:'VARGINHA', ufDestino:'EX', destinoBucket:'alertaExpo', obs:'regra inicial'}];
 }
-function setStatusText(msg){ supabaseStatus.textContent = msg; }
+let loading902Pct=0;
+function loading902Ensure(){
+ let el=document.getElementById('loading902Overlay');if(el)return el;
+ const style=document.createElement('style');style.textContent='#loading902Overlay{position:fixed;inset:0;z-index:999999;display:grid;place-items:center;background:rgba(12,19,30,.66);backdrop-filter:blur(3px);color:#fff;font-family:system-ui,sans-serif}#loading902Overlay[hidden]{display:none!important}#loading902Overlay .loading902Content{width:min(460px,90vw);text-align:center;padding:28px 20px}#loading902Overlay .loading902Ring{position:relative;width:126px;height:126px;margin:0 auto 24px;display:grid;place-items:center}#loading902Overlay .loading902Ring:before{content:"";position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(#e1e9f5 0deg 11deg,transparent 11deg 30deg);mask:radial-gradient(farthest-side,transparent 74%,#000 76%);animation:spinLoading902 1.4s steps(12) infinite;opacity:.85}#loading902Pct{font-size:30px;font-weight:650;font-variant-numeric:tabular-nums}#loading902Log{font-size:16px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;color:#edf2fa}#loading902Overlay small{display:block;color:#c3cddd;letter-spacing:.1em;margin-bottom:10px}@keyframes spinLoading902{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#loading902Overlay .loading902Ring:before{animation:none}}';
+ document.head.appendChild(style);el=document.createElement('div');el.id='loading902Overlay';el.hidden=true;el.setAttribute('role','status');el.setAttribute('aria-live','polite');el.innerHTML='<div class="loading902Content"><div class="loading902Ring"><span id="loading902Pct">0%</span></div><small>PROCESSANDO</small><div id="loading902Log"></div></div>';document.body.appendChild(el);return el;
+}
+function progress902(p,msg){loading902Ensure();loading902Pct=Math.max(loading902Pct,Math.min(99,Math.floor(p)));document.getElementById('loading902Pct').textContent=loading902Pct+'%';if(msg)document.getElementById('loading902Log').textContent=msg;}
+const yield902=()=>new Promise(resolve=>setTimeout(resolve,0));
+function setStatusText(msg){ supabaseStatus.textContent = msg; const el=document.getElementById('loading902Overlay');if(el&&!el.hidden)document.getElementById('loading902Log').textContent=msg; }
 let busyOperation = '';
 function setBusyOperation(label=''){
-  busyOperation = label || '';
+  const wasBusy=!!busyOperation;busyOperation = label || '';
+  const overlay=loading902Ensure();
+  if(busyOperation){if(!wasBusy){loading902Pct=0;document.getElementById('loading902Pct').textContent='0%';}overlay.hidden=false;document.getElementById('loading902Log').textContent=busyOperation;}else{overlay.hidden=true;}
   const actionsEl = document.querySelector('.actions');
   if(actionsEl) actionsEl.classList.toggle('busy', !!busyOperation);
   const hint = document.getElementById('busyHint');
@@ -543,7 +553,8 @@ async function fetchAllRows(table, columns='*', orderColumn=null, ascending=true
     const { data, error } = await query;
     if(error) throw error;
     const batch = data || [];
-    all = all.concat(batch);
+    all.push(...batch);
+    if(busyOperation)progress902(loading902Pct,'Carregando '+table+' · '+all.length.toLocaleString('pt-BR')+' registros');
     if(batch.length < pageSize) break;
     from += pageSize;
   }
@@ -605,7 +616,7 @@ function openTab(tab){
   renderAll(true);
 }
 document.querySelectorAll('.navbtn').forEach(btn => btn.onclick = () => openTab(btn.dataset.tab));
-document.querySelectorAll('.cardBtn').forEach(btn => btn.onclick = () => openTab(btn.dataset.open));
+// Card clicks are handled once by the delegated listener below.
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('.cardBtn');
   if(!btn) return;
@@ -1345,18 +1356,20 @@ function parseDateBr(s){
   if(p.length !== 3) return '';
   return `${p[2]}-${p[1].padStart(2,'0')}-${p[0].padStart(2,'0')}`;
 }
+const collator902=new Intl.Collator('pt-BR',{numeric:true});
 function sortStableRows(rows){
+  const dates=new Map();for(const r of rows)if(!dates.has(r.dataPC))dates.set(r.dataPC,parseDateBr(r.dataPC));
   return [...rows].sort((a,b) => {
-    const da = parseDateBr(a.dataPC);
-    const db = parseDateBr(b.dataPC);
+    const da = dates.get(a.dataPC);
+    const db = dates.get(b.dataPC);
     if(da !== db) return da.localeCompare(db);
     const fa = String(a.filial || '');
     const fb = String(b.filial || '');
-    if(fa !== fb) return fa.localeCompare(fb, 'pt-BR', {numeric:true});
+    if(fa !== fb) return collator902.compare(fa,fb);
     const pa = String(a.pv || '');
     const pb = String(b.pv || '');
-    if(pa !== pb) return pa.localeCompare(pb, 'pt-BR', {numeric:true});
-    return String(a.cavalo || '').localeCompare(String(b.cavalo || ''), 'pt-BR', {numeric:true});
+    if(pa !== pb) return collator902.compare(pa,pb);
+    return collator902.compare(String(a.cavalo||''),String(b.cavalo||''));
   });
 }
 
@@ -1821,8 +1834,7 @@ async function parseExcelRows(matrix){
   setBusyOperation('Importando 902: carregando histórico...');
   await new Promise(resolve => requestAnimationFrame(resolve));
 
-  await carregarHistoricoFinalizadosSupabase();
-  await carregarAuditoriaFinalizacoes();
+  await Promise.all([carregarHistoricoFinalizadosSupabase(),carregarAuditoriaFinalizacoes()]);
 
   // COMPATIBILIDADE 902:
   // O painel historicamente usa a coluna PC como o campo exibido/armazenado em `pv`
@@ -1903,7 +1915,7 @@ async function parseExcelRows(matrix){
     if(lidas === 1 || lidas % 250 === 0 || lidas === totalRows){
       const pct = totalRows ? Math.round((lidas / totalRows) * 100) : 100;
       setBusyOperation(`Importando 902: processando ${lidas.toLocaleString('pt-BR')}/${totalRows.toLocaleString('pt-BR')} (${pct}%)`);
-      setStatusText(`Importação 902: analisando programações... ${pct}%`);
+      setStatusText(`Importação 902: analisando programações... ${pct}%`);progress902(15+75*pct/100);
       await new Promise(resolve => requestAnimationFrame(resolve));
     }
 
@@ -2043,7 +2055,7 @@ async function parseExcelRows(matrix){
     });
   }
 
-  setBusyOperation('Importando 902: classificando programações...');
+  setBusyOperation('Importando 902: classificando programações...');progress902(92);
   setStatusText('Importação 902: aplicando regras e alertas...');
   await new Promise(resolve => requestAnimationFrame(resolve));
 
@@ -2053,7 +2065,7 @@ async function parseExcelRows(matrix){
   state.finalizados = uniqueRowsById([...importedFinalMap.values()]);
   reclassify();
 
-  setBusyOperation('Importando 902: salvando base local...');
+  setBusyOperation('Importando 902: salvando base local...');progress902(97);
   setStatusText('Importação 902: salvando e atualizando o painel...');
   await saveLocal();
   renderAll(true);
@@ -2255,7 +2267,7 @@ async function processarImportacao624(file){
 
   setBusyOperation('Lendo 624... aguarde');
 
-  try{
+  try{await yield902();
     const buffer = await file.arrayBuffer();
     const wb = XLSX.read(new Uint8Array(buffer), {type:'array'});
     const registros624 = [];
@@ -2265,6 +2277,7 @@ async function processarImportacao624(file){
       registros624.push(...extrairRegistros624(ws));
     });
 
+    progress902(25,'Planilha 624 interpretada');await yield902();
     const registrosValidos = registros624.map(r => ({...r,obsNorm:norm(r.obs)})).filter(r => r.obsNorm);
 
     if(!registrosValidos.length){
@@ -2279,18 +2292,25 @@ async function processarImportacao624(file){
     const diagnostico624 = {ativos:ativos.length, referenciasInvalidas:0, semReferencia:0, rotaDivergente:0, ufAusente:0, encontrados:0};
     const exemplos624 = [];
 
-    ativos.forEach(row => {
+    const wanted=new Set();for(const row of ativos){const ref=norm(row.referencia);const travel=ref.match(/\bTRAVEL\s*ID\s*[:#-]?\s*(\d{5,})\b/);if(travel)wanted.add(travel[1]);else if(/^\d+$/.test(ref))wanted.add(ref);}
+    const numericIndex=new Map();let indexed=0;
+    for(const reg of registrosValidos){for(const token of new Set(reg.obsNorm.match(/\d+/g)||[])){if(!wanted.has(token))continue;if(!numericIndex.has(token))numericIndex.set(token,[]);numericIndex.get(token).push(reg);}if(++indexed%2000===0){progress902(25+30*indexed/registrosValidos.length,'Indexando observações 624 · '+indexed.toLocaleString('pt-BR')+' / '+registrosValidos.length.toLocaleString('pt-BR'));await yield902();}}
+    let checked=0;
+    for(const row of ativos){
+      if(++checked%25===0||checked===1){progress902(55+35*checked/Math.max(1,ativos.length),'Cruzando PCs e observações · '+checked+' / '+ativos.length);await yield902();}
       const referenciaOriginal = String(row.referencia || '').trim();
       if(!referencia902Valida624(referenciaOriginal)){
         diagnostico624.referenciasInvalidas++;
-        return;
+        continue;
       }
 
       const referenciaNormalizada = norm(referenciaOriginal);
-      const candidatos = registrosValidos.filter(reg => referencia902Corresponde624(referenciaNormalizada, reg.obsNorm));
+      const travel=referenciaNormalizada.match(/\bTRAVEL\s*ID\s*[:#-]?\s*(\d{5,})\b/);
+      const numericKey=travel?travel[1]:/^\d+$/.test(referenciaNormalizada)?referenciaNormalizada:null;
+      const candidatos = numericKey!==null?(numericIndex.get(numericKey)||[]):registrosValidos.filter(reg => reg.obsNorm.includes(referenciaNormalizada));
       if(!candidatos.length){
         diagnostico624.semReferencia++;
-        return;
+        continue;
       }
       const compativel = candidatos.find(reg => rota624Compativel(row, reg));
       if(compativel){
@@ -2305,7 +2325,8 @@ async function processarImportacao624(file){
           rota624:candidatos.slice(0,2).map(reg=>`${reg.ufOrigem||'?'} → ${reg.ufDestino||'?'}`).join(' / ')
         });
       }
-    });
+    }
+    progress902(92,'Conferência do 624 concluída');await yield902();
     const resumoDiagnostico624 = `Diagnóstico 624 (sem alterar registros rejeitados):\n`+
       `Linhas 624 com observação: ${registrosValidos.length}\nPCs ativas: ${diagnostico624.ativos}\n`+
       `Referência inválida no 902: ${diagnostico624.referenciasInvalidas}\n`+
@@ -2347,7 +2368,7 @@ async function processarImportacao624(file){
     setStatusText(`624: ${idsParaFinalizar.size} programação(ões) finalizada(s)`);
 
     if(state.supabase){
-      setBusyOperation('Salvando finalizações do 624 na Supabase... aguarde');
+      setBusyOperation('');
       await syncToSupabase(true);
     }
 
@@ -2571,7 +2592,7 @@ async function syncToSupabase(silent=false){
 
   setBusyOperation('Sincronizando... aguarde');
   try{
-    setStatusText('Supabase: sincronizando espelho bruto...');
+    setStatusText('Supabase: sincronizando espelho bruto...');progress902(5);await yield902();
 
   state.rows = uniqueRowsById(state.rows);
   state.finalizados = uniqueRowsById(state.finalizados);
@@ -2600,7 +2621,7 @@ async function syncToSupabase(silent=false){
       const chunk = payload.slice(i, i + 500);
       const insRes = await state.supabase.from('painel_902').upsert(chunk, { onConflict: 'id' });
       error = insRes.error || error;
-      if(error) break;
+      if(error) break;progress902(15+35*Math.min(i+chunk.length,payload.length)/payload.length,'Sincronizando programações · '+Math.min(i+chunk.length,payload.length)+' / '+payload.length);
     }
   }
 
@@ -2621,19 +2642,20 @@ async function syncToSupabase(silent=false){
   }
 
   if(!error){
+    progress902(58,'Sincronizando histórico de finalizados...');
     const finalPayload = uniqueDbPayloadById(uniqueRowsById(state.finalizados).filter(r => !state.competenciasZeradas.has(competenciaMes(r.dataPC))).map(r => ({...mapRowToDb({...r, status:'Finalizado'}), finalizado_em: r.finalizadoEm || new Date().toISOString()})));
     if(finalPayload.length){
       for(let i = 0; i < finalPayload.length; i += 500){
         const chunk = finalPayload.slice(i, i + 500);
         const histRes = await state.supabase.from('painel_902_finalizados').upsert(chunk, { onConflict:'id' });
         error = histRes.error || error;
-        if(error) break;
+        if(error) break;progress902(58+22*Math.min(i+chunk.length,finalPayload.length)/finalPayload.length);
       }
     }
   }
 
   if(!error){
-    await syncConfigsToSupabase();
+    progress902(82,'Sincronizando configurações...');await syncConfigsToSupabase();
   }
 
   if(error){
@@ -2645,6 +2667,7 @@ async function syncToSupabase(silent=false){
   // v3.16 — VALIDAÇÃO DE INTEGRIDADE DO ESPELHO
   // Nunca declarar a sincronização concluída sem reler o banco e comprovar
   // que todos os IDs enviados ao painel_902 realmente estão presentes.
+  progress902(90,'Validando integridade no Supabase...');
   const verifyRows = await fetchAllRows('painel_902', 'id,status', 'id', true, 1000);
   const expectedIds = new Set(payload.map(x => String(x.id || '')).filter(Boolean));
   const remoteIds = new Set((verifyRows || []).map(x => String(x.id || '')).filter(Boolean));
@@ -2684,7 +2707,7 @@ async function syncToSupabase(silent=false){
   }
 
   await saveLocal();
-  await markLastUpdate('Sincronização Supabase validada');
+  progress902(98,'Finalizando sincronização...');await markLastUpdate('Sincronização Supabase validada');
   setStatusText(`Supabase: espelho VALIDADO (${remoteIds.size} registros / ${remoteFinalIds.size} no histórico)`);
   if(!silent) alert(`Sincronização validada: ${remoteIds.size} registros conferidos no Supabase.`);
   } finally {
@@ -2703,7 +2726,7 @@ async function carregarDaSupabase(silent=false){
 
   setBusyOperation('Carregando... aguarde');
   try{
-    setStatusText('Supabase: carregando espelho...');
+    setStatusText('Supabase: carregando espelho...');progress902(5);await yield902();
 
   let allRowsRaw = [];
   try{
@@ -2714,6 +2737,7 @@ async function carregarDaSupabase(silent=false){
     return;
   }
 
+  progress902(45,'Organizando programações recebidas...');await yield902();
   const allRows = allRowsRaw.map(d => ({
     id: d.id,
     pv: d.pv || '',
@@ -2747,12 +2771,14 @@ async function carregarDaSupabase(silent=false){
   // Histórico é a fonte de verdade; a linha espelhada não deve reaparecer como ativa.
   state.finalizados=uniqueRowsById(state.finalizados);
 
-  const cfgA = await state.supabase.from('config_aduanas').select('descricao').eq('ativo', true);
-  const cfgB = await state.supabase.from('config_clientes_alerta').select('cliente').eq('ativo', true);
-  const cfgC = await state.supabase.from('config_clientes_paga').select('cliente').eq('ativo', true);
-  const cfgD = {data:[],error:null};
-  const cfgE = await state.supabase.from('config_clientes_expo').select('cliente').eq('ativo', true);
-  const cfgF = await state.supabase.from('config_checkpoint').select('*');
+  progress902(65,'Carregando configurações e regras...');
+  const [cfgA,cfgB,cfgC,cfgE,cfgF]=await Promise.all([
+    state.supabase.from('config_aduanas').select('descricao').eq('ativo',true),
+    state.supabase.from('config_clientes_alerta').select('cliente').eq('ativo',true),
+    state.supabase.from('config_clientes_paga').select('cliente').eq('ativo',true),
+    state.supabase.from('config_clientes_expo').select('cliente').eq('ativo',true),
+    state.supabase.from('config_checkpoint').select('*')]);
+  const cfgD={data:[],error:null};
 
   if(!cfgA.error && cfgA.data) state.config.aduanas = cfgA.data.map(x => x.descricao);
   if(!cfgB.error && cfgB.data) state.config.alerta = cfgB.data.map(x => x.cliente);
@@ -2781,10 +2807,10 @@ async function carregarDaSupabase(silent=false){
   // Atualiza o estado operacional do checkpoint imediatamente antes da
   // classificação. Isso elimina divergência entre a versão isolada e a integrada
   // causada por estado local antigo ou por polling ainda não executado.
-  await carregarTratativasSupabase();
+  progress902(80,'Carregando tratativas e checkpoints...');await carregarTratativasSupabase();
   renderConfigEditors();
-  reclassify();
-  await saveLocal();
+  progress902(90,'Classificando programações...');await yield902();reclassify();
+  await saveLocal();progress902(98,'Atualizando painel...');
   renderAll(true);
   setStatusText(`Supabase: espelho carregado (${state.rows.length} ativos / ${state.finalizados.length} finalizados)`);
   } finally {
