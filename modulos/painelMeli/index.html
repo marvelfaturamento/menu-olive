@@ -60,16 +60,28 @@ async function remoteList(kind,onProgress=()=>{}){
  for(;;){const r=await meliApi({action:'list',table,cursor,pageSize:3000});if(!Array.isArray(r.rows))throw Error('Resposta inválida da Supabase');all.push(...r.rows);onProgress(all.length,false);note('Carregando '+table+' · '+all.length.toLocaleString('pt-BR')+' registros');if(r.rows.length<(r.pageSize===3000?3000:500))break;const next=r.rows.at(-1).id;if(!next||next===cursor)throw Error('Paginação inválida');cursor=next}
  onProgress(all.length,true);return all;
 }
+// Compare remote versions first; only download complete records that changed.
+async function remoteDelta(kind,baseline,onProgress=()=>{}){
+ if(kind!=='docs'||!baseline.size)return remoteList(kind,onProgress);
+ const table=MELI_TABLES[kind],versions=new Map(),all=[],changed=[];let cursor='';
+ for(;;){const r=await meliApi({action:'versions',table,cursor});if(!Array.isArray(r.versions)||r.pageSize!==15000)throw Error('Resposta de versões inválida');for(const pair of r.versions){if(!Array.isArray(pair)||typeof pair[0]!=='string'||typeof pair[1]!=='string'||versions.has(pair[0]))throw Error('Versão remota inválida');versions.set(pair[0],pair[1])}onProgress(versions.size*.75,false);note('Conferindo versões dos CT-es · '+versions.size.toLocaleString('pt-BR')+' registros');if(r.versions.length<15000)break;const next=r.versions.at(-1)[0];if(next===cursor)throw Error('Paginação de versões inválida');cursor=next}
+ for(const [id,version] of versions){const b=baseline.get(id);if(b&&b.updatedAt===version){try{const row=JSON.parse(b.value);if(row.id===id){all.push({...row,updated_at:version});continue}}catch{}}changed.push(id)}
+ note('CT-es · '+changed.length.toLocaleString('pt-BR')+' novos ou alterados de '+versions.size.toLocaleString('pt-BR'));await paint();
+ const batches=[];for(let i=0;i<changed.length;i+=1000)batches.push(changed.slice(i,i+1000));let fetched=0;
+ for(let i=0;i<batches.length;i+=3){const pages=await Promise.all(batches.slice(i,i+3).map(ids=>meliApi({action:'readIds',table,ids})));for(const page of pages){if(!Array.isArray(page.rows))throw Error('Resposta de CT-es inválida');for(const row of page.rows){if(!versions.has(row.id)||!row.updated_at)throw Error('Registro remoto inválido');all.push(row);fetched++}}onProgress(versions.size*(.75+.24*fetched/Math.max(1,changed.length)),false);note('Recebendo CT-es alterados · '+fetched.toLocaleString('pt-BR')+' / '+changed.length.toLocaleString('pt-BR'))}
+ if(fetched!==changed.length||all.length!==versions.size||new Set(all.map(r=>r.id)).size!==versions.size)throw Error('Base remota mudou durante a leitura. Repita a operação.');
+ onProgress(all.length,true);return all;
+}
 function normalizeMeliBaseline(b){if(b.kind==='routes'){try{let x=JSON.parse(b.value);if(!('origem_etd' in x))x.origem_etd=null;return {...b,value:canonical(x)}}catch{return b}}if(b.kind!=='docs')return b;try{let x=JSON.parse(b.value);for(const k of ['tomador','frete_peso','frete_valor','icms','frete_total','vinculo_manual','mercado_livre'])if(!(k in x))x[k]=null;if(!('pedidos_excluidos' in x))x.pedidos_excluidos=[];return {...b,value:canonical(x)}}catch{return b}}
 async function loadCloudMeli(){
  const previous=await get('syncState'),changes={syncState:{put:[],del:[]}};let received=0,pending=0,conflicts=0,total=0;const weights={routes:Math.max(1,routes.length),docs:Math.max(1,docs.length),logs:Math.max(1,logs.length)},weightTotal=Object.values(weights).reduce((a,b)=>a+b,0);let completedWeight=0;
  for(const kind of Object.keys(MELI_TABLES)){
   note('Carregando '+MELI_TABLES[kind]+' da Supabase...');
-  const local=await get(kind),remote=await remoteList(kind,(n,done)=>progress(85*(completedWeight+weights[kind]*(done?1:Math.min(.98,n/Math.max(weights[kind],n+3000))))/weightTotal)),L=new Map(local.map(v=>[v.id,v])),R=new Map(remote.map(v=>[v.id,v])),B=new Map(previous.filter(v=>v.kind===kind).map(v=>[v.recordId,normalizeMeliBaseline(v)]));
+  const local=kind==='routes'?routes:kind==='docs'?docs:logs,B=new Map(previous.filter(v=>v.kind===kind).map(v=>[v.recordId,normalizeMeliBaseline(v)])),remote=await remoteDelta(kind,B,(n,done)=>progress(85*(completedWeight+weights[kind]*(done?1:Math.min(.98,n/Math.max(weights[kind],n+3000))))/weightTotal)),L=new Map(local.map(v=>[v.id,v])),R=new Map(remote.map(v=>[v.id,v]));
   const put=[],del=[];total+=remote.length;
   for(const id of new Set([...L.keys(),...R.keys(),...B.keys()])){
-   const l=L.get(id),r=R.get(id),b=B.get(id),lv=l?canonical(toRemote(kind,l)):null,rv=r?canonical(toRemote(kind,fromRemote(kind,r))):null;
-   const mark=()=>{if(r)changes.syncState.put.push({id:kind+':'+id,kind,recordId:id,value:rv,updatedAt:r.updated_at});else if(b)changes.syncState.del.push(b.id)};
+   const l=L.get(id),r=R.get(id),b=B.get(id),lv=l?canonical(toRemote(kind,l)):null,rv=r?(b&&b.updatedAt===r.updated_at?b.value:canonical(toRemote(kind,fromRemote(kind,r)))):null;
+   const mark=()=>{if(r&&(!b||b.updatedAt!==r.updated_at||b.value!==rv))changes.syncState.put.push({id:kind+':'+id,kind,recordId:id,value:rv,updatedAt:r.updated_at});else if(!r&&b)changes.syncState.del.push(b.id)};
    if(lv===rv){mark();continue}
    if(b&&lv!==b.value){pending++;if(rv!==b.value)conflicts++;continue}
    if(!b&&l){pending++;if(r)conflicts++;continue}
@@ -82,15 +94,15 @@ async function loadCloudMeli(){
  note('Supabase carregada: '+routes.length+' trechos / '+docs.length+' CT-es na base local. '+received+' alterações recebidas. '+(total===0?'Banco compartilhado sem registros. ':'')+(pending?pending+' alterações locais preservadas. ':'')+(conflicts?conflicts+' divergências entre versões; nenhuma alteração local foi descartada.':''));
 }
 async function syncMeli(){
- await load();const previous=await get('syncState'),plans=[];let uploads=0,downloads=0,deletions=0;const weights={routes:Math.max(1,routes.length),docs:Math.max(1,docs.length),logs:Math.max(1,logs.length)},weightTotal=Object.values(weights).reduce((a,b)=>a+b,0);let completedWeight=0;
+ const previous=await get('syncState'),plans=[];let uploads=0,downloads=0,deletions=0;const weights={routes:Math.max(1,routes.length),docs:Math.max(1,docs.length),logs:Math.max(1,logs.length)},weightTotal=Object.values(weights).reduce((a,b)=>a+b,0);let completedWeight=0;
  for(const kind of Object.keys(MELI_TABLES)){
  note('Conferindo '+MELI_TABLES[kind]+' na Supabase...');
- const local=await get(kind), remote=await remoteList(kind,(n,done)=>progress(65*(completedWeight+weights[kind]*(done?1:Math.min(.98,n/Math.max(weights[kind],n+3000))))/weightTotal)), L=new Map(local.map(v=>[v.id,v])), R=new Map(remote.map(v=>[v.id,v])), B=new Map(previous.filter(v=>v.kind===kind).map(v=>[v.recordId,normalizeMeliBaseline(v)]));
+ const local=kind==='routes'?routes:kind==='docs'?docs:logs,B=new Map(previous.filter(v=>v.kind===kind).map(v=>[v.recordId,normalizeMeliBaseline(v)])), remote=await remoteDelta(kind,B,(n,done)=>progress(65*(completedWeight+weights[kind]*(done?1:Math.min(.98,n/Math.max(weights[kind],n+3000))))/weightTotal)), L=new Map(local.map(v=>[v.id,v])), R=new Map(remote.map(v=>[v.id,v]));
  const actions=[],put=[],del=[],basePut=[],baseDel=[];
  for(const id of new Set([...L.keys(),...R.keys(),...B.keys()])){
- const l=L.get(id),r=R.get(id),b=B.get(id),lv=l?canonical(toRemote(kind,l)):null,rv=r?canonical(toRemote(kind,fromRemote(kind,r))):null;
+ const l=L.get(id),r=R.get(id),b=B.get(id),lv=l?canonical(toRemote(kind,l)):null,rv=r?(b&&b.updatedAt===r.updated_at?b.value:canonical(toRemote(kind,fromRemote(kind,r)))):null;
  const baseline=(record)=>({id:kind+':'+id,kind,recordId:id,value:canonical(toRemote(kind,fromRemote(kind,record))),updatedAt:record.updated_at});
- if(lv===rv){if(r)basePut.push(baseline(r));else if(b)baseDel.push(b.id);continue}
+ if(lv===rv){if(r&&(!b||b.updatedAt!==r.updated_at||b.value!==rv))basePut.push(baseline(r));else if(!r&&b)baseDel.push(b.id);continue}
  if(!b){
  if(!l&&r){put.push(fromRemote(kind,r));basePut.push(baseline(r));downloads++;continue}
  if(l&&!r){actions.push({id,op:'insert',row:toRemote(kind,l)});continue}
