@@ -59,7 +59,7 @@ async function remoteList(kind){
  for(;;){const r=await meliApi({action:'list',table,cursor,pageSize:3000});if(!Array.isArray(r.rows))throw Error('Resposta inválida da Supabase');all.push(...r.rows);note('Carregando '+table+' · '+all.length.toLocaleString('pt-BR')+' registros');if(r.rows.length<(r.pageSize===3000?3000:500))break;const next=r.rows.at(-1).id;if(!next||next===cursor)throw Error('Paginação inválida');cursor=next}
  return all;
 }
-function normalizeMeliBaseline(b){if(b.kind!=='docs')return b;try{let x=JSON.parse(b.value);for(const k of ['tomador','frete_peso','frete_valor','icms','frete_total','vinculo_manual','mercado_livre'])if(!(k in x))x[k]=null;if(!('pedidos_excluidos' in x))x.pedidos_excluidos=[];return {...b,value:canonical(x)}}catch{return b}}
+function normalizeMeliBaseline(b){if(b.kind==='routes'){try{let x=JSON.parse(b.value);if(!('origem_etd' in x))x.origem_etd=null;return {...b,value:canonical(x)}}catch{return b}}if(b.kind!=='docs')return b;try{let x=JSON.parse(b.value);for(const k of ['tomador','frete_peso','frete_valor','icms','frete_total','vinculo_manual','mercado_livre'])if(!(k in x))x[k]=null;if(!('pedidos_excluidos' in x))x.pedidos_excluidos=[];return {...b,value:canonical(x)}}catch{return b}}
 async function loadCloudMeli(){
  const previous=await get('syncState'),changes={syncState:{put:[],del:[]}};let received=0,pending=0,conflicts=0,total=0;
  for(const kind of Object.keys(MELI_TABLES)){
