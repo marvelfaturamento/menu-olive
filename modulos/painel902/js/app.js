@@ -506,20 +506,34 @@ async function loadLocal(){
   if(!Array.isArray(state.config.checkpoints)) state.config.checkpoints = [{cliente:'MINERVA', cidade:'VARGINHA', ufDestino:'EX', destinoBucket:'alertaInt'}];
   if(!Array.isArray(state.config.checkpoints)) state.config.checkpoints = [{cliente:'MINERVA', cidade:'VARGINHA', ufDestino:'EX', destinoBucket:'alertaExpo', obs:'regra inicial'}];
 }
-let loading902Pct=0;
+let loading902Pct=0,loading902Target=0,loading902Timer=null;
 function loading902Ensure(){
  let el=document.getElementById('loading902Overlay');if(el)return el;
- const style=document.createElement('style');style.textContent='#loading902Overlay{position:fixed;inset:0;z-index:999999;display:grid;place-items:center;background:rgba(12,19,30,.66);backdrop-filter:blur(3px);color:#fff;font-family:system-ui,sans-serif}#loading902Overlay[hidden]{display:none!important}#loading902Overlay .loading902Content{width:min(460px,90vw);text-align:center;padding:28px 20px}#loading902Overlay .loading902Ring{position:relative;width:126px;height:126px;margin:0 auto 24px;display:grid;place-items:center}#loading902Overlay .loading902Ring:before{content:"";position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(#e1e9f5 0deg 11deg,transparent 11deg 30deg);mask:radial-gradient(farthest-side,transparent 74%,#000 76%);animation:spinLoading902 1.4s steps(12) infinite;opacity:.85}#loading902Pct{font-size:30px;font-weight:650;font-variant-numeric:tabular-nums}#loading902Log{font-size:16px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;color:#edf2fa}#loading902Overlay small{display:block;color:#c3cddd;letter-spacing:.1em;margin-bottom:10px}@keyframes spinLoading902{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#loading902Overlay .loading902Ring:before{animation:none}}';
- document.head.appendChild(style);el=document.createElement('div');el.id='loading902Overlay';el.hidden=true;el.setAttribute('role','status');el.setAttribute('aria-live','polite');el.innerHTML='<div class="loading902Content"><div class="loading902Ring"><span id="loading902Pct">0%</span></div><small>PROCESSANDO</small><div id="loading902Log"></div></div>';document.body.appendChild(el);return el;
+ const style=document.createElement('style');style.textContent=`
+ #loading902Overlay{position:fixed;inset:0;z-index:999999;display:grid;place-items:center;background:rgba(9,15,24,.68);color:#fff;font-family:system-ui,sans-serif}
+ #loading902Overlay[hidden]{display:none!important}
+ #loading902Overlay .loading902Content{width:min(460px,90vw);text-align:center;padding:28px 20px}
+ #loading902Overlay .loading902Ring{position:relative;width:148px;height:148px;margin:0 auto 24px;display:grid;place-items:center;isolation:isolate}
+ #loading902Overlay .loading902Ring:before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0deg,#ffffff15 60deg,#78a9ed 240deg,#f3f8ff 350deg,transparent 360deg);mask:radial-gradient(farthest-side,transparent 88%,#000 90%);animation:spinLoading902 1.25s linear infinite;will-change:transform}
+ #loading902Overlay .loading902Ring:after{content:"";position:absolute;inset:12px;border:1px solid #ffffff24;border-radius:50%;border-top-color:#b7d2fc;border-right-color:#b7d2fc80;animation:spinLoading902 2.8s linear infinite reverse;will-change:transform}
+ #loading902Pct{font-size:38px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-1px;z-index:1}
+ #loading902Log{font-size:15px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;color:#edf2fa;min-height:48px}
+ #loading902Overlay small{display:block;color:#c3cddd;letter-spacing:.15em;margin-bottom:12px}
+ #loading902Track{height:3px;width:min(240px,70%);margin:0 auto 15px;border-radius:10px;background:#ffffff20;overflow:hidden}
+ #loading902Fill{height:100%;width:100%;background:linear-gradient(90deg,#5988dc,#dcecff);transform:scaleX(0);transform-origin:left;transition:transform 80ms linear;will-change:transform}
+ @keyframes spinLoading902{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#loading902Overlay .loading902Ring:before,#loading902Overlay .loading902Ring:after{animation:none}#loading902Fill{transition:none}}
+ `;document.head.appendChild(style);el=document.createElement('div');el.id='loading902Overlay';el.hidden=true;el.setAttribute('role','status');el.setAttribute('aria-live','polite');el.innerHTML='<div class="loading902Content"><div class="loading902Ring"><span id="loading902Pct">0%</span></div><small>PROCESSANDO</small><div id="loading902Track"><div id="loading902Fill"></div></div><div id="loading902Log"></div></div>';document.body.appendChild(el);return el;
 }
-function progress902(p,msg){loading902Ensure();loading902Pct=Math.max(loading902Pct,Math.min(99,Math.floor(p)));document.getElementById('loading902Pct').textContent=loading902Pct+'%';if(msg)document.getElementById('loading902Log').textContent=msg;}
+function drawLoading902(){document.getElementById('loading902Pct').textContent=loading902Pct+'%';document.getElementById('loading902Fill').style.transform='scaleX('+(loading902Pct/100)+')';}
+function stopLoading902(){if(loading902Timer!==null){clearInterval(loading902Timer);loading902Timer=null;}}
+function progress902(p,msg){const el=loading902Ensure();if(el.hidden)return;loading902Target=Math.max(loading902Target,Math.min(99,Math.floor(Number(p)||0)));if(msg)document.getElementById('loading902Log').textContent=msg;if(loading902Timer===null&&loading902Pct<loading902Target){loading902Timer=setInterval(()=>{if(el.hidden||loading902Pct>=loading902Target){stopLoading902();return;}loading902Pct++;drawLoading902();},22);}}
 const yield902=()=>new Promise(resolve=>setTimeout(resolve,0));
 function setStatusText(msg){ supabaseStatus.textContent = msg; const el=document.getElementById('loading902Overlay');if(el&&!el.hidden)document.getElementById('loading902Log').textContent=msg; }
 let busyOperation = '';
 function setBusyOperation(label=''){
   const wasBusy=!!busyOperation;busyOperation = label || '';
   const overlay=loading902Ensure();
-  if(busyOperation){if(!wasBusy){loading902Pct=0;document.getElementById('loading902Pct').textContent='0%';}overlay.hidden=false;document.getElementById('loading902Log').textContent=busyOperation;}else{overlay.hidden=true;}
+  if(busyOperation){if(!wasBusy){stopLoading902();loading902Pct=0;loading902Target=0;drawLoading902();}overlay.hidden=false;document.getElementById('loading902Log').textContent=busyOperation;}else{stopLoading902();overlay.hidden=true;}
   const actionsEl = document.querySelector('.actions');
   if(actionsEl) actionsEl.classList.toggle('busy', !!busyOperation);
   const hint = document.getElementById('busyHint');
@@ -554,7 +568,7 @@ async function fetchAllRows(table, columns='*', orderColumn=null, ascending=true
     if(error) throw error;
     const batch = data || [];
     all.push(...batch);
-    if(busyOperation)progress902(loading902Pct,'Carregando '+table+' · '+all.length.toLocaleString('pt-BR')+' registros');
+    if(busyOperation)progress902(loading902Target,'Carregando '+table+' · '+all.length.toLocaleString('pt-BR')+' registros');
     if(batch.length < pageSize) break;
     from += pageSize;
   }
