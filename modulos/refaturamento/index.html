@@ -15,7 +15,19 @@
 @keyframes perfAnnualSpin{to{transform:rotate(360deg)}}
 .perf-annual-spinner{width:24px;height:24px;border:3px solid rgba(125,180,255,.22);border-top-color:#63a9ff;border-radius:50%;display:inline-block;flex:0 0 auto;animation:perfAnnualSpin .8s linear infinite}
 </style>
-<style id="marvel-permission-style">[data-permission-blocked="true"]{display:none!important}</style></head>
+<style id="marvel-permission-style">[data-permission-blocked="true"]{display:none!important}</style><style>#refFloatingLoading{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:rgba(9,15,24,.68);color:#fff;font-family:system-ui,sans-serif}
+#refFloatingLoading[hidden]{display:none!important}
+#refFloatingLoading .loading-content{width:min(460px,90vw);text-align:center;padding:28px 20px}
+#refFloatingLoading .loading-ring{position:relative;width:148px;height:148px;margin:0 auto 24px;display:grid;place-items:center;isolation:isolate}
+#refFloatingLoading .loading-ring:before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0deg,#ffffff15 60deg,#78a9ed 240deg,#f3f8ff 350deg,transparent 360deg);mask:radial-gradient(farthest-side,transparent 88%,#000 90%);animation:refFloatingSpin 1.25s linear infinite;will-change:transform}
+#refFloatingLoading .loading-ring:after{content:"";position:absolute;inset:12px;border:1px solid #ffffff24;border-radius:50%;border-top-color:#b7d2fc;border-right-color:#b7d2fc80;animation:refFloatingSpin 2.8s linear infinite reverse;will-change:transform}
+#refFloatingLoading #refFloatingPercent{font-size:38px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-1px;z-index:1}
+#refFloatingLoading #refFloatingLoadingLog{font-size:15px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;color:#edf2fa;min-height:48px}
+#refFloatingLoading .loading-sub{font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:#c3cddd;margin-bottom:12px}
+#refFloatingLoadingTrack{height:3px;width:min(240px,70%);margin:0 auto 15px;border-radius:10px;background:#ffffff20;overflow:hidden}
+#refFloatingLoadingFill{height:100%;width:100%;background:linear-gradient(90deg,#5988dc,#dcecff);transform:scaleX(0);transform-origin:left;transition:transform 80ms linear;will-change:transform}
+@keyframes refFloatingSpin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#refFloatingLoading .loading-ring:before,#refFloatingLoading .loading-ring:after{animation:none}#refFloatingLoadingFill{transition:none}}
+\n#perfAnnualLoader{visibility:hidden!important;position:absolute!important;pointer-events:none} #refFloatingLoading .loading-ring{width:148px;height:148px}</style></head>
 <body>
 <div class="app">
 <aside class="sidebar">
@@ -664,4 +676,33 @@ document.addEventListener('DOMContentLoaded',()=>{
 #motivos .setor-mini small{color:#9eafc9;font-size:12px;font-weight:400}
 #motivos .setor-mini.active{border:2px solid #5b95ed;background:#203b64}
 #motivos [data-motivo-painel][hidden]{display:none!important}
-</style></body></html>
+</style><div id="refFloatingLoading" hidden role="status" aria-live="polite"><div class="loading-content"><div class="loading-ring"><span id="refFloatingPercent">…</span></div><div class="loading-sub">Carregando</div><div id="refFloatingLoadingLog">Preparando operação...</div></div></div><script>
+(function(){
+ const ids=['motivosAnualStatus','setorMotivosAnualStatus','setoresAnualStatus','userAnalysisStatus','clientAnnualStatus','pendStatus'];
+ function init(){
+  const overlay=document.getElementById('refFloatingLoading'), log=document.getElementById('refFloatingLoadingLog');
+  if(!overlay||!log)return;
+  const active=new Map();
+  function refresh(){
+   const perf=document.getElementById('perfAnnualLoader');
+   const perfVisible=perf&&perf.getAttribute('aria-busy')==='true';
+   const messages=[...active.values()];
+   if(perfVisible)messages.push(document.getElementById('perfAnnualLoaderText')?.textContent||'Carregando performance anual...');
+   overlay.hidden=!messages.length;
+   if(messages.length)log.textContent=messages[messages.length-1];
+  }
+  ids.forEach(id=>{
+   const el=document.getElementById(id);if(!el)return;
+   new MutationObserver(()=>{
+    const t=el.textContent.trim();
+    if(/^(carregando|consultando|processando|buscando)\b/i.test(t))active.set(id,t);else active.delete(id);
+    refresh();
+   }).observe(el,{childList:true,characterData:true,subtree:true});
+  });
+  const perf=document.getElementById('perfAnnualLoader');
+  if(perf)new MutationObserver(refresh).observe(perf,{attributes:true,childList:true,characterData:true,subtree:true});
+  refresh();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+</script></body></html>
