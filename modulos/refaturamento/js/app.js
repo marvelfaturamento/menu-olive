@@ -1442,8 +1442,8 @@ function parseWorkbook(workbook){
       const debit = parseNumber(row[3]);
       // Nos blocos válidos (a 2ª ocorrência), o layout é:
       // Data | Docto | Cliente | Débito | Crédito | Documento | Usuário
-      const documentoRaw = row[5];
-      const documentos = docTokens(documentoRaw);
+      const documentosPadrao = docTokens(row[5]);
+      const documentos = documentosPadrao.length ? documentosPadrao : (/^\s*\d+(?:-\d+)+\s*$/.test(String(row[4] ?? '')) ? docTokens(row[4]) : []);
       const usuario = String(row[6] || '').trim();
 
       if(!date || !docto || !cliente) continue;
