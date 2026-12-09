@@ -565,17 +565,23 @@ function extractAurora(pages){
  const comma=consBlock.indexOf(','),cn=comma>0?consBlock.slice(0,comma).trim():'',ca=comma>0?consBlock.slice(comma+1).trim():'';
  let receiver=cn&&norm(cn)===norm(buyer)&&ca?[buyer,ca,country].filter(Boolean).join('\n'):[buyer,buyerAddr,neighborhood,dest].filter(Boolean).join('\n');
  let consignee=cn&&ca?[cn,ca,country].filter(Boolean).join('\n'):'';
- const remessaExterior=!!find(/^INFORMACOES DO LOCAL DE ENTREGA$/)&&/FIM ESPECIFICO DE EXPORTACAO/.test(norm(region(p,50,nat.y+2,595,dh.y)))&&/\bDESTINO FINAL\s*:/.test(extraNorm);
+ const fullText=pages.map(page=>join(page)).join(' ');
+ const remessaExterior=/FIM ESPECIFICO DE EXPORTACAO/.test(norm(fullText))&&/LOCAL DE ENTREGA/.test(norm(fullText));
+ let remessaRecognized=false;
  if(remessaExterior){
-  const finalCountry=countryMap[extraNorm.match(/\bDESTINO FINAL\s*:\s*(CHILE|ARGENTINA|PARAGUAI|PARAGUAY|URUGUAI|URUGUAY|PERU|BOLIVIA)\b/)?.[1]];
-  const delivery=extras.match(/\bLOCAL DE ENTREGA\s*:\s*(.+?),\s*CIDADE\s+([^,]+)/i);
-  const direct=extras.match(/\bMERCADORIA SEGUIRA DIRETAMENTE PARA A EMPRESA\s+(.+?)\s*,?\s+([^,]+,\s*\d+)\s*,\s*([^,]+)\s*,\s*\(\s*CODIGO POSTAL\s*:\s*(\d+)\s*\)/i);
-  if(finalCountry&&delivery&&direct&&norm(direct[1].replace(/,$/,''))===norm(delivery[1])){
+  const finalCountry=countryMap[norm(fullText).match(/\bDESTINO FINAL\s*:\s*(CHILE|ARGENTINA|PARAGUAI|PARAGUAY|URUGUAI|URUGUAY|PERU|BOLIVIA)\b/)?.[1]];
+  const delivery=fullText.match(/\bLOCAL DE ENTREGA\s*:\s*(.+?),\s*CIDADE\s+([^,]+)/i);
+  const address=fullText.match(/\bMERCADORIA SEGUIRA DIRETAMENTE PARA A EMPRESA\s+(.+?)\s+([\p{L} .'-]+,\s*\d+)\s*,\s*([^,]+)\s*,\s*\(\s*CODIGO POSTAL\s*:\s*(\d+)\s*\)/iu);
+  if(finalCountry&&delivery&&address){
    country=finalCountry;
    const locality=delivery[2].trim().replace(/-[A-Z]$/i,'');
-   dest=[direct[3].trim(),locality,country].filter(Boolean).join(', ');
-   receiver=[delivery[1].trim(),direct[2].trim(),direct[3].trim(),locality+' - '+country,'CP: '+direct[4]].join('\n');
+   const company=delivery[1].trim();
+   let street=address[2].trim();
+   if(norm(street).startsWith(norm(company)))street=street.slice(company.length).trim();
+   dest=[address[3].trim(),locality,country].join(', ');
+   receiver=[company,street,address[3].trim(),locality+' - '+country,'CP: '+address[4]].join('\n');
    consignee=receiver;
+   remessaRecognized=true;
   }
  }
  const deliveryAtBorder=/ENTREGUE DIRETAMENTE NO PORTO SECO DE SAO BORJA\s*\/\s*RS PELA AURORA/.test(extraNorm);
@@ -605,7 +611,7 @@ function extractAurora(pages){
  const payer=below(payerH,payerH?payerH.x+82:595).match(/^([01])\s*[-–]?\s*(?:REMETENTE|EMITENTE|POR CONTA DO EMIT|DESTINAT)/i)?.[1];
  const keys=p.filter(t=>t.y<nat.y).map(t=>t.s.trim().replace(/\s/g,'')).filter(t=>/^\d{44}$/.test(t));
  const key=keys.find(k=>k.slice(6,14)==='83310441');
- return {layout:remessaExterior&&country&&receiver===consignee?'Aurora — remessa com entrega exterior':modern?'Aurora — DANFE IBS/CBS':'Aurora — DANFE convencional',sender:[name.s,street,district,fiscalOrigin,'CNPJ: '+cnpj].filter(Boolean).join('\n'),receiver,consignee,origin:deliveryAtBorder?'São Borja, RS, Brasil':fiscalOrigin,dest,country,direction:'expo',preferredBorder:deliveryAtBorder?'0':undefined,explicitDelivery:!!dest,goods:[...new Set(products)].join('\n'),ncm:[...new Set(ncms)].join(' / '),vol:q?Number(q.replace(/\./g,'')):'',species:species(below(sh,mh?.x||sh?.x+85)),gross:money(below(gh,nh?.x||500)),net:money(below(nh)),value:money(below(totalH)),goodsCurrency:'BRL',freight:freight>0?freight:'',freightKnown:freight!=='',freightCurrency:'BRL',incoterm:payer==='0'?'CIP':payer==='1'?'FCA':undefined,cube:0,docs:key?'NF-e Nº '+key.slice(25,34):'',date:date?date[3]+'-'+date[2]+'-'+date[1]:'',originNote:(deliveryAtBorder?'Mercadoria entregue pela Aurora em São Borja: confira se é o início da prestação da Marvel. ':'')+(freight===0?'Frete zerado na NF: informe o frete contratado.':'')};
+ return {layout:remessaRecognized?'Aurora — remessa com entrega exterior':modern?'Aurora — DANFE IBS/CBS':'Aurora — DANFE convencional',sender:[name.s,street,district,fiscalOrigin,'CNPJ: '+cnpj].filter(Boolean).join('\n'),receiver,consignee,origin:deliveryAtBorder?'São Borja, RS, Brasil':fiscalOrigin,dest,country,direction:'expo',preferredBorder:deliveryAtBorder?'0':undefined,explicitDelivery:!!dest,goods:[...new Set(products)].join('\n'),ncm:[...new Set(ncms)].join(' / '),vol:q?Number(q.replace(/\./g,'')):'',species:species(below(sh,mh?.x||sh?.x+85)),gross:money(below(gh,nh?.x||500)),net:money(below(nh)),value:money(below(totalH)),goodsCurrency:'BRL',freight:freight>0?freight:'',freightKnown:freight!=='',freightCurrency:'BRL',incoterm:payer==='0'?'CIP':payer==='1'?'FCA':undefined,cube:0,docs:key?'NF-e Nº '+key.slice(25,34):'',date:date?date[3]+'-'+date[2]+'-'+date[1]:'',originNote:(deliveryAtBorder?'Mercadoria entregue pela Aurora em São Borja: confira se é o início da prestação da Marvel. ':'')+(freight===0?'Frete zerado na NF: informe o frete contratado.':'')};
 }
 function extractNaturafrig(pages){
  const p=pages[0], norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
