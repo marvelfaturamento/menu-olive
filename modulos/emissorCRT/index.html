@@ -578,6 +578,7 @@ function extractAurora(pages){
    const company=delivery[1].trim();
    let street=address[2].trim();
    if(norm(street).startsWith(norm(company)))street=street.slice(company.length).trim();
+   street=street.replace(/^\s*S\s*\.?\s*R\s*\.?\s*L\s*\.?\s+/i,'').trim();
    dest=[address[3].trim(),locality,country].join(', ');
    receiver=[company,street,address[3].trim(),locality+' - '+country,'CP: '+address[4]].join('\n');
    consignee=receiver;
