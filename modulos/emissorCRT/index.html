@@ -560,7 +560,7 @@ function extractAurora(pages){
  const extraNorm=norm(extras);
  let country=countryMap[extraNorm.match(/\bDESTINO\s*:\s*(CHILE|ARGENTINA|PARAGUAI|PARAGUAY|URUGUAI|URUGUAY|PERU|BOLIVIA)\b/)?.[1]]||countryMap[norm(cityH?region(p,cityH.x-2,cityH.y+3,modern?235:300,cityH.y+22):'').match(/\b(CHILE|ARGENTINA|PARAGUAI|PARAGUAY|URUGUAI|URUGUAY|PERU|BOLIVIA)\b/)?.[1]]||'';
  const destCity=extras.match(/\bLOCAL DE ENTREGA\s*:\s*.+?,\s*CIDADE\s+([\p{L} .'-]+?)\s*(?:-[A-Z]{2})?\s*,/iu)?.[1]?.trim()||extras.match(/\bDESEMB\.?\s*:\s*([\p{L} .'-]+?)\s*-\s*(?:CHILE|ARGENTINA|PARAGUAI|PARAGUAY|URUGUAI|URUGUAY|PERU|BOLIVIA)\b/iu)?.[1]?.trim()||'';
- let dest=[destCity,country].filter(Boolean).join(', ');
+ let dest=[destCity.replace(/-[A-Z]{1,2}$/i,'').trim(),country].filter(Boolean).join(', ');
  const consBlock=extras.match(/\bCONSIGNAT[ÁA]RIO\s*:\s*(.+?)(?=\s+(?:PLANO|CONTAINER|TRANSPORTE|DESEMB\.?|DESTINO|EMBARQ\.?|LACRE)\s*:|[;|]|$)/i)?.[1]?.replace(/,\s*\d+\s*\[\.\.\.\]\s*$/,'').trim()||'';
  const comma=consBlock.indexOf(','),cn=comma>0?consBlock.slice(0,comma).trim():'',ca=comma>0?consBlock.slice(comma+1).trim():'';
  let receiver=cn&&norm(cn)===norm(buyer)&&ca?[buyer,ca,country].filter(Boolean).join('\n'):[buyer,buyerAddr,neighborhood,dest].filter(Boolean).join('\n');
@@ -605,7 +605,7 @@ function extractAurora(pages){
    const ts=page.filter(t=>t.x>=dh.x-55&&t.x<cst.x-2&&t.y>dh.y+3&&t.y<end).sort((a,b)=>a.y-b.y||a.x-b.x);
    let current=[];
    const flush=()=>{if(current.length){products.push(current.join(' ').trim());current=[]}};
-   for(const t of ts){let v=t.s.trim();const product=v.match(/^\d+\s*-\s*(.+)$/);if(product){flush();current.push(product[1]);continue}for(const m of v.matchAll(/\bNCM\s*:\s*(\d{8})\b/g))ncms.push(m[1]);if(/^(?:Qtde\s*:|\[NCM|NCM\s*:|\[Classif|Vlr Liquido)/i.test(v)){flush();continue}if(current.length)current.push(v)}flush();
+   for(const t of ts){let v=t.s.trim();const product=v.match(/^\d+\s*-\s*(.+)$/);if(product){flush();current.push(product[1]);continue}for(const m of v.matchAll(/\bNCM\s*:\s*(\d{8})\b/g))ncms.push(m[1]);if(/^(?:Qtde\s*:|\[NCM|NCM\s*:|\[Classif|Vlr Liquido)/i.test(v)){flush();continue}if(current.length)current.push(v);else if(modern&&t.x>=dh.x-55&&t.x<cst.x-2&&/^[\p{L}]/u.test(v)&&! /^(?:CEST|CFOP|CST|IBS|ICMS|DESCONTO|VALOR|COD\.?\s*PROD)/i.test(v))current.push(v)}flush();
   }
  }
  const payerH=find(/^FRETE(?: POR CONTA)?$/,qh?Math.max(0,qh.y-100):0,qh?.y||842);
