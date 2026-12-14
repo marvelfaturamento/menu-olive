@@ -1455,7 +1455,7 @@ body:not(.module-open) .health-mini small{display:block;overflow-wrap:anywhere}
       <div class="kpi-card kpi-orange">
         <div class="kpi-title">Refaturado</div>
         <div class="kpi-value" id="kpiRefaturado">R$&nbsp;0,00</div>
-        <div class="kpi-sub">Valor refaturado do mês selecionado</div>
+        <div class="kpi-sub">Refaturado + substituto do mês selecionado</div>
       </div>
 
       <div class="kpi-card kpi-green">
@@ -2726,7 +2726,7 @@ body:not(.module-open) .health-mini small{display:block;overflow-wrap:anywhere}
         const impactoAnual = Number(anual.impactoAnual || 0);
 
         setTexto("kpiBruto", moeda(bruto));
-        setTexto("kpiRefaturado", moeda(refaturado));
+        setTexto("kpiRefaturado", moeda(impactoBase));
         setTexto("kpiLiquido", moeda(liquido));
         setTexto("kpiImpactoMensal", percentual(impactoMensal));
         setTexto("kpiImpactoAnual", percentual(impactoAnual));
