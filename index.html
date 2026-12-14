@@ -2688,7 +2688,7 @@ body:not(.module-open) .health-mini small{display:block;overflow-wrap:anywhere}
           }
         }
 
-        const baseAnual = baseRealAno > 0 ? baseRealAno : baseOperacionalAno;
+        const baseAnual = baseRealAno;
         return { impactoAnual: baseAnual > 0 ? (totalImpactoAno / baseAnual) * 100 : 0 };
       } catch (e) {
         console.error("Erro impacto anual:", e);
@@ -2721,7 +2721,7 @@ body:not(.module-open) .health-mini small{display:block;overflow-wrap:anywhere}
         const substituto = Number(refMes.substituto || 0);
         const impactoBase = refaturado + substituto;
         const liquido = existeReal && liquidoReal > 0 ? liquidoReal : brutoOperacional - refaturado;
-        const baseImpactoMensal = existeReal && brutoReal > 0 ? brutoReal : brutoOperacional;
+        const baseImpactoMensal = existeReal && brutoReal > 0 ? brutoReal : 0;
         const impactoMensal = baseImpactoMensal > 0 ? (impactoBase / baseImpactoMensal) * 100 : 0;
         const impactoAnual = Number(anual.impactoAnual || 0);
 
