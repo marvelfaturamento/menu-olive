@@ -1044,7 +1044,7 @@ function reclassify(){
     if(!temRegraPadrao(row, checkpointRule)){
       const ufAtual902 = ufPosicaoBrasil(row.posicao);
       const ufOrigem902 = norm(row.ufRem).replace(/^UF\s+/, '');
-      if(isUFEx(row.ufRem) && isInBrazil(row.posicao) && !isAduanaPosition(row.posicao)){
+      if(isUFEx(row.ufRem) && isInBrazil(row.posicao)){
         row.bucket='alertaInt'; row.status='Faturar'; return;
       }
       if(!isUFEx(row.ufRem) && /^[A-Z]{2}$/.test(ufOrigem902) && ufAtual902 && ufAtual902!==ufOrigem902){
@@ -1212,7 +1212,7 @@ function reclassify(){
 
     // Compatibilidade para bases antigas sem município de origem: mantém as
     // regras anteriores por Brasil/UF da posição.
-    if(semRegraPadrao && isUFEx(row.ufRem) && isInBrazil(row.posicao) && !isAduanaPosition(row.posicao)){
+    if(semRegraPadrao && isUFEx(row.ufRem) && isInBrazil(row.posicao)){
       row.bucket = 'alertaInt';
       row.status = 'Faturar';
       return;
