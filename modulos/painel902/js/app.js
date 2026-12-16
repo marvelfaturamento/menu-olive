@@ -942,11 +942,12 @@ function reclassify(){
     // PCs futuras permanecem ativas até a data programada, no calendário de Brasília.
     // Não altera status persistido nem histórico de finalização.
     const dataOperacao = isoDayFromDataPC902(row.dataPC || row.data_pc || '');
-    // Referência congelada na última importação: a meia-noite não libera PCs.
-    const dataUltimoExcel = state.lastExcelImport?.em;
-    const referenciaOperacional = new Intl.DateTimeFormat('en-CA', {
+    // Data operacional atual em Brasília, com formato ISO independente do navegador.
+    const partesData902 = new Intl.DateTimeFormat('en-CA', {
       timeZone:'America/Sao_Paulo', year:'numeric', month:'2-digit', day:'2-digit'
-    }).format(dataUltimoExcel ? new Date(dataUltimoExcel) : new Date());
+    }).formatToParts(new Date());
+    const parte902 = tipo => partesData902.find(p=>p.type===tipo)?.value;
+    const referenciaOperacional = [parte902('year'),parte902('month'),parte902('day')].join('-');
     if(row.status === 'Finalizado'){
       row.bucket = 'finalizados';
       return;
@@ -1036,6 +1037,19 @@ function reclassify(){
       row.status = 'Aduana';
       row.passouCheckpoint = true;
       return;
+    }
+
+    // Sem regra específica: evidência de avanço por UF tem prioridade sobre
+    // a comparação textual da cidade e não exige checkpoint de coleta.
+    if(!temRegraPadrao(row, checkpointRule)){
+      const ufAtual902 = ufPosicaoBrasil(row.posicao);
+      const ufOrigem902 = norm(row.ufRem).replace(/^UF\s+/, '');
+      if(isUFEx(row.ufRem) && isInBrazil(row.posicao) && !isAduanaPosition(row.posicao)){
+        row.bucket='alertaInt'; row.status='Faturar'; return;
+      }
+      if(!isUFEx(row.ufRem) && /^[A-Z]{2}$/.test(ufOrigem902) && ufAtual902 && ufAtual902!==ufOrigem902){
+        row.bucket=isUFEx(row.ufDest)?'alertaExpo':'alertaNac'; row.status='Faturar'; return;
+      }
     }
 
     /* v3.12 — TRAVA DA ORIGEM ANTES DE STATUS ANTIGO.
@@ -1198,7 +1212,7 @@ function reclassify(){
 
     // Compatibilidade para bases antigas sem município de origem: mantém as
     // regras anteriores por Brasil/UF da posição.
-    if(semRegraPadrao && isUFEx(row.ufRem) && isInBrazil(row.posicao)){
+    if(semRegraPadrao && isUFEx(row.ufRem) && isInBrazil(row.posicao) && !isAduanaPosition(row.posicao)){
       row.bucket = 'alertaInt';
       row.status = 'Faturar';
       return;
