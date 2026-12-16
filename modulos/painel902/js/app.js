@@ -692,7 +692,12 @@ function ufPosicaoBrasil(pos){
   return encontrados.length ? encontrados[encontrados.length - 1] : '';
 }
 function temRegraPadrao(row, checkpointRule){
-  return !!(hasPaga(row) || hasAlert(row) || hasExpo(row) || checkpointRule);
+  // A regra de cliente só vale para o tipo de operação cadastrado.
+  // Ex.: Nestle cadastrada em EXPO não bloqueia o fluxo automático IMPO.
+  if(checkpointRule) return true;
+  if(isUFEx(row.ufRem)) return hasPaga(row);
+  if(isUFEx(row.ufDest)) return hasExpo(row);
+  return hasAlert(row);
 }
 function isUFEx(v){ const t = norm(v); return t === 'EX' || t === 'UF EX' || t.endsWith(' EX') || t.startsWith('EX '); }
 function startsWithCfg(value, cfgList){
